@@ -1,0 +1,24 @@
+[Unit]
+Description=NOIR ROAST Django Gunicorn daemon
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=www-data
+UMask=007
+WorkingDirectory=/var/www/noir-roast/backend
+EnvironmentFile=-/var/www/noir-roast/.env
+ExecStart=/var/www/noir-roast/backend/.venv/bin/gunicorn \
+    --workers 3 \
+    --timeout 60 \
+    --bind unix:/var/www/noir-roast/backend/gunicorn.sock \
+    --access-logfile - \
+    --error-logfile - \
+    noir_roast.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
