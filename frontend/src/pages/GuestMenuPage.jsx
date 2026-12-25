@@ -119,10 +119,15 @@ export default function GuestMenuPage() {
     [allProducts]
   );
 
-  const heroProduct = useMemo(
-    () => allProducts.find((p) => p.is_hero_promo) || allProducts[0] || null,
-    [allProducts]
-  );
+  const heroProducts = useMemo(() => {
+    const flagged = allProducts.filter((p) => p.is_hero_promo);
+    if (flagged.length === 0) {
+      return allProducts[0] ? [allProducts[0]] : [];
+    }
+    // Сначала позиции в наличии, чтобы при наличии выбора гость видел доступные
+    const available = flagged.filter((p) => p.in_stock);
+    return available.length > 0 ? available : flagged;
+  }, [allProducts]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -292,10 +297,10 @@ export default function GuestMenuPage() {
 
   return (
     <div className="mx-auto min-h-screen w-full max-w-[440px] border-x border-white/[0.08] bg-[#0A0A0A] shadow-[0_0_80px_rgba(0,0,0,0.85)]">
-      {/* Стартовый Hero-блок */}
+      {/* Стартовый Hero-блок (слайдер с автопереключением для нескольких hero-промо) */}
       <HeroSection
         settings={cafeSettings}
-        heroProduct={heroProduct}
+        heroProducts={heroProducts}
         onWantClick={(prod) => setSelectedProduct(prod)}
       />
 

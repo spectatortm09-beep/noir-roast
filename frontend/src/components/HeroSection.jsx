@@ -1,35 +1,124 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Settings, Sparkles } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { formatPrice, optimizeImageUrl } from '../utils/format';
 
-export default function HeroSection({ settings, heroProduct, onWantClick }) {
+const AUTO_SLIDE_MS = 5500;
+const SWIPE_THRESHOLD_PX = 42;
+
+export default function HeroSection({ settings, heroProducts = [], onWantClick }) {
+  const slides = heroProducts.length > 0 ? heroProducts : [];
+  const hasSlider = slides.length > 1;
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [tickKey, setTickKey] = useState(0);
+  const touchStartXRef = useRef(null);
+  const touchStartYRef = useRef(null);
+
+  // Держим индекс в границах при изменении меню (например, стоп-лист)
+  useEffect(() => {
+    if (activeIndex >= slides.length && slides.length > 0) {
+      setActiveIndex(0);
+    }
+  }, [slides.length, activeIndex]);
+
+  // Предзагрузка следующей картинки для мгновенного переключения на мобильных
+  useEffect(() => {
+    if (!hasSlider) return;
+    const nextIdx = (activeIndex + 1) % slides.length;
+    const nextUrl = slides[nextIdx]?.image_url;
+    if (!nextUrl) return;
+    const img = new Image();
+    img.src = optimizeImageUrl(nextUrl, 900, 76);
+  }, [activeIndex, hasSlider, slides]);
+
+  const goTo = useCallback(
+    (idx) => {
+      if (slides.length === 0) return;
+      const normalized = ((idx % slides.length) + slides.length) % slides.length;
+      setActiveIndex(normalized);
+      setTickKey((k) => k + 1);
+    },
+    [slides.length]
+  );
+
+  // Автопереключение слайдов (ставится на паузу, если вкладка скрыта)
+  useEffect(() => {
+    if (!hasSlider) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setActiveIndex((prev) => (prev + 1) % slides.length);
+        setTickKey((k) => k + 1);
+      }
+    }, AUTO_SLIDE_MS);
+    return () => window.clearInterval(timer);
+  }, [hasSlider, slides.length, tickKey]);
+
+  const handleTouchStart = (e) => {
+    if (!hasSlider) return;
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    touchStartXRef.current = touch.clientX;
+    touchStartYRef.current = touch.clientY;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!hasSlider || touchStartXRef.current === null) return;
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchStartXRef.current;
+    const dy = touch.clientY - (touchStartYRef.current ?? touch.clientY);
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+
+    // Игнорируем вертикальный скролл
+    if (Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) <= Math.abs(dy)) return;
+    if (dx < 0) {
+      goTo(activeIndex + 1);
+    } else {
+      goTo(activeIndex - 1);
+    }
+  };
+
+  const currentProduct = slides[activeIndex] || slides[0] || null;
+
   const closeTime =
     settings?.close_time || settings?.working_hours?.split(/[–-]/).pop()?.trim() || '22:00';
   const statusText = settings?.is_open
     ? `${settings?.name || 'NOIR ROAST'} · открыты до ${closeTime}`
     : `${settings?.name || 'NOIR ROAST'} · сейчас закрыты`;
 
+  const chipText = currentProduct?.badge_text?.trim() || 'хит сезона';
+
   return (
-    <section className="relative h-[56svh] min-h-[400px] max-h-[520px] w-full overflow-hidden bg-[#111]">
-      {heroProduct?.image_url && (
-        <motion.img
-          src={optimizeImageUrl(heroProduct.image_url, 900, 76)}
-          alt={heroProduct.name}
-          loading="eager"
-          decoding="async"
-          fetchPriority="high"
-          initial={{ scale: 1.06 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="h-full w-full object-cover object-center"
-        />
-      )}
+    <section
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="relative h-[56svh] min-h-[400px] max-h-[520px] w-full overflow-hidden bg-[#111] touch-pan-y"
+    >
+      {/* Фоновое изображение с плавным кроссфейдом */}
+      <AnimatePresence mode="sync" initial={false}>
+        {currentProduct?.image_url && (
+          <motion.img
+            key={currentProduct.id}
+            src={optimizeImageUrl(currentProduct.image_url, 900, 76)}
+            alt={currentProduct.name}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            initial={{ opacity: 0, scale: 1.05 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+        )}
+      </AnimatePresence>
 
       {/* Многослойный градиент для читаемости текста и бесшовного перехода в шторку */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-[#0A0A0A]/90" />
-      <div className="absolute inset-0 bg-gradient-to-tr from-[#0A0A0A]/80 via-transparent to-accent/20" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-[#0A0A0A]/90" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#0A0A0A]/80 via-transparent to-accent/20" />
 
       {/* Верхняя строка статуса и скрытый переход в /staff */}
       <div className="pt-safe-3 absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4">
@@ -56,46 +145,90 @@ export default function HeroSection({ settings, heroProduct, onWantClick }) {
 
       {/* Контент промо-блока */}
       <div className="absolute inset-x-0 bottom-12 z-20 px-5">
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.1 }}
-        >
-          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/95 backdrop-blur-md">
-            <Sparkles className="h-3 w-3 text-accent-soft" />
-            зимний запуск
-          </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={currentProduct?.id ?? 'default'}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/95 backdrop-blur-md">
+              <Sparkles className="h-3 w-3 text-accent-soft" />
+              {chipText}
+            </div>
 
-          <h1 className="text-[40px] font-extrabold leading-[0.98] tracking-[-0.03em] text-white drop-shadow-sm">
-            Сбудется ✨
-          </h1>
+            <h1 className="text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white drop-shadow-sm sm:text-[40px]">
+              {slides.length > 1 && activeIndex > 0
+                ? currentProduct?.name || 'Сбудется ✨'
+                : 'Сбудется ✨'}
+            </h1>
 
-          <p className="mt-2 max-w-[290px] text-[14px] leading-snug text-white/80">
-            {heroProduct?.name || 'Латте Имбирное печенье'} — тёплый спешелти со вкусом зимы
-          </p>
+            <p className="mt-2 line-clamp-2 max-w-[300px] text-[14px] leading-snug text-white/80">
+              {slides.length > 1 && activeIndex > 0
+                ? currentProduct?.description || 'Фирменный вкус от бариста NOIR ROAST'
+                : currentProduct?.name
+                ? `${currentProduct.name} — тёплый спешелти со вкусом зимы`
+                : 'Латте Имбирное печенье — тёплый спешелти со вкусом зимы'}
+            </p>
 
-          <div className="mt-4 flex items-center gap-3">
-            <button
-              type="button"
-              disabled={!heroProduct || !heroProduct.in_stock}
-              onClick={() => heroProduct && onWantClick(heroProduct)}
-              className="group inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/18 px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.3)] backdrop-blur-xl transition hover:bg-white/25 active:scale-95 disabled:opacity-50"
-            >
-              <span>{heroProduct?.in_stock === false ? 'Закончилось' : 'Хочу'}</span>
-              {heroProduct?.in_stock !== false && (
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-black transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                  <ArrowUpRight className="h-3.5 w-3.5" />
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                type="button"
+                disabled={!currentProduct || !currentProduct.in_stock}
+                onClick={() => currentProduct && onWantClick(currentProduct)}
+                className="group inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/18 px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.3)] backdrop-blur-xl transition hover:bg-white/25 active:scale-95 disabled:opacity-50"
+              >
+                <span>{currentProduct?.in_stock === false ? 'Закончилось' : 'Хочу'}</span>
+                {currentProduct?.in_stock !== false && (
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-black transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                )}
+              </button>
+
+              {currentProduct && (
+                <span className="text-[15px] font-semibold text-white/90">
+                  от {formatPrice(currentProduct.price)}
                 </span>
               )}
-            </button>
+            </div>
+          </motion.div>
+        </AnimatePresence>
 
-            {heroProduct && (
-              <span className="text-[15px] font-semibold text-white/90">
-                от {formatPrice(heroProduct.price)}
-              </span>
-            )}
+        {/* Прогресс-полоски сторис (появляются только если hero-промо >= 2) */}
+        {hasSlider && (
+          <div className="mt-4 flex items-center gap-1.5" role="tablist" aria-label="Слайды промо">
+            {slides.map((slide, idx) => {
+              const isPast = idx < activeIndex;
+              const isCurrent = idx === activeIndex;
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isCurrent}
+                  aria-label={`Слайд ${idx + 1}: ${slide.name}`}
+                  onClick={() => goTo(idx)}
+                  className="group flex h-4 flex-1 items-center"
+                >
+                  <span className="relative h-[3px] w-full overflow-hidden rounded-full bg-white/25 transition group-hover:bg-white/40">
+                    {isPast && <span className="absolute inset-0 bg-white" />}
+                    {isCurrent && (
+                      <motion.span
+                        key={`${slide.id}-${tickKey}`}
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{ duration: AUTO_SLIDE_MS / 1000, ease: 'linear' }}
+                        className="absolute inset-0 origin-left bg-accent-soft"
+                      />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        </motion.div>
+        )}
       </div>
     </section>
   );
