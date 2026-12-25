@@ -620,6 +620,7 @@ export default function GuestMenuPage() {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         allProducts={allProducts}
+        tableCount={cafeSettings?.table_count || 10}
       />
     </div>
   );

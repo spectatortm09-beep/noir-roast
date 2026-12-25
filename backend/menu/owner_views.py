@@ -26,15 +26,33 @@ from .owner_serializers import (
 class OwnerLoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    def get(self, request):
+        from django.conf import settings as dj_settings
+
+        return Response({"demo_auth_enabled": bool(getattr(dj_settings, "OWNER_DEMO_AUTH", False))})
+
     def post(self, request):
-        username = str(request.data.get("username", "")).strip()
-        password = str(request.data.get("password", ""))
-        user = authenticate(request=request, username=username, password=password)
-        if user is None or not user.is_staff:
-            return Response(
-                {"detail": "Неверный логин или пароль администратора."},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
+        from django.conf import settings as dj_settings
+        from django.contrib.auth import get_user_model
+
+        demo_enabled = bool(getattr(dj_settings, "OWNER_DEMO_AUTH", False))
+        demo_access = bool(request.data.get("demo_access", False))
+
+        if demo_enabled and demo_access:
+            User = get_user_model()
+            user = User.objects.filter(is_staff=True).order_by("id").first()
+            if user is None:
+                user = User.objects.create_superuser("admin", "admin@noirroast.local", "admin")
+        else:
+            username = str(request.data.get("username", "")).strip()
+            password = str(request.data.get("password", ""))
+            user = authenticate(request=request, username=username, password=password)
+            if user is None or not user.is_staff:
+                return Response(
+                    {"detail": "Неверный логин или пароль администратора."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
         token, _ = Token.objects.get_or_create(user=user)
         return Response(
             {

@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from menu.models import Modifier, Product, PromoBanner
 from .models import Order, OrderItem, OrderStatus, OrderType
 from .telegram_notifier import notify_new_order_async
+from .push_service import notify_order_status_push_async
 
 
 def format_pickup_time_with_clock(raw_pickup_time: str, base_dt) -> str:
@@ -207,4 +208,6 @@ class OrderCreationService:
             order.completed_at = now
             update_fields.append("completed_at")
         order.save(update_fields=update_fields)
+        if new_status in (OrderStatus.PREPARING, OrderStatus.READY):
+            transaction.on_commit(lambda oid=order.id: notify_order_status_push_async(oid))
         return order

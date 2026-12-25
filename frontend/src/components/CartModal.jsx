@@ -18,10 +18,13 @@ import { useCart } from '../context/CartContext';
 import { formatMacro, formatPrice, optimizeImageUrl } from '../utils/format';
 
 const PICKUP_OPTIONS = ['Как можно скорее', 'Через 15 мин', 'Через 30 мин'];
-const TABLE_NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-export default function CartModal({ open, onClose, allProducts }) {
+export default function CartModal({ open, onClose, allProducts, tableCount = 10 }) {
   const navigate = useNavigate();
+  const tableNumbers = useMemo(
+    () => Array.from({ length: Math.max(1, Math.min(100, Number(tableCount) || 10)) }, (_, i) => String(i + 1)),
+    [tableCount]
+  );
   const {
     items,
     orderType,
@@ -190,8 +193,9 @@ export default function CartModal({ open, onClose, allProducts }) {
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {TABLE_NUMBERS.map((num) => {
+                        <div className="no-scrollbar max-h-[132px] overflow-y-auto">
+                          <div className="grid grid-cols-5 gap-1.5">
+                            {tableNumbers.map((num) => {
                             const active = tableNumber.trim() === num;
                             return (
                               <button
@@ -208,6 +212,7 @@ export default function CartModal({ open, onClose, allProducts }) {
                               </button>
                             );
                           })}
+                          </div>
                         </div>
                       </div>
                     ) : (

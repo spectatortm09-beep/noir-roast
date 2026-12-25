@@ -63,10 +63,16 @@ async function ownerRequest(path, options = {}) {
 
 export const ownerApi = {
   // Auth
+  getAuthConfig: () => ownerRequest('/auth/login/'),
   login: (username, password) =>
     ownerRequest('/auth/login/', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
+    }),
+  loginDemo: () =>
+    ownerRequest('/auth/login/', {
+      method: 'POST',
+      body: JSON.stringify({ demo_access: true }),
     }),
   logout: () => ownerRequest('/auth/logout/', { method: 'POST' }),
   me: () => ownerRequest('/auth/me/'),

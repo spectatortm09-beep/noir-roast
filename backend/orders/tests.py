@@ -185,3 +185,42 @@ class NoirRoastAPITests(TestCase):
         tw_msg = format_order_message(tw_order)
         self.assertIn(takeaway["pickup_time"], tw_msg)
         self.assertNotIn("🕒", tw_msg)
+
+    def test_push_endpoints_and_multi_order_subscription(self):
+        from orders.models import PushSubscription
+
+        key_res = self.client.get("/api/push/public-key/")
+        self.assertEqual(key_res.status_code, 200)
+        self.assertTrue(len(key_res.json()["public_key"]) > 20)
+
+        sub_res = self.client.post(
+            "/api/push/subscribe/",
+            {
+                "order_numbers": ["A-101", "A-102"],
+                "endpoint": "https://push.example.com/sub/123",
+                "keys": {"p256dh": "abc123", "auth": "xyz789"},
+            },
+            format="json",
+        )
+        self.assertEqual(sub_res.status_code, 201)
+        self.assertEqual(PushSubscription.objects.count(), 2)
+
+    def test_owner_demo_auth_and_table_count(self):
+        cfg = self.client.get("/api/owner/auth/login/").json()
+        self.assertTrue(cfg["demo_auth_enabled"])
+
+        login_res = self.client.post(
+            "/api/owner/auth/login/",
+            {"demo_access": True},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        token = login_res.json()["token"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+
+        patch_res = self.client.patch("/api/owner/settings/", {"table_count": 14}, format="json")
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()["table_count"], 14)
+
+        pub = self.client.get("/api/settings/").json()
+        self.assertEqual(pub["table_count"], 14)

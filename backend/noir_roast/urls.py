@@ -22,6 +22,8 @@ from menu.views import CafeSettingsPublicView, MenuView, ToggleProductStockView
 from orders.views import (
     CreateOrderView,
     OrderDetailByNumberView,
+    PushPublicKeyView,
+    PushSubscribeView,
     StaffOrderListView,
     StaffOrderStatusUpdateView,
 )
@@ -35,6 +37,9 @@ owner_router.register("banners", OwnerPromoBannerViewSet, basename="owner-banner
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    # Web Push API (уведомления о готовности заказа)
+    path("api/push/public-key/", PushPublicKeyView.as_view(), name="api-push-public-key"),
+    path("api/push/subscribe/", PushSubscribeView.as_view(), name="api-push-subscribe"),
     # Guest API
     path("api/settings/", CafeSettingsPublicView.as_view(), name="api-settings"),
     path("api/menu/", MenuView.as_view(), name="api-menu"),

@@ -34,7 +34,7 @@ IMAGES = {
     "latte": "https://images.unsplash.com/photo-1570968915860-54d5c301fa9f?auto=format&fit=crop&w=800&q=80",
     "flat_white": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80",
     "americano": "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=800&q=80",
-    "pourover": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80",
+    "pourover": "https://images.unsplash.com/photo-1498804103079-a6351b050096?auto=format&fit=crop&w=800&q=80",
     "filter_coffee": "https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=800&q=80",
     "decaf_cappuccino": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
     "iced_latte": "https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=800&q=80",
@@ -70,6 +70,7 @@ class Command(BaseCommand):
             defaults={
                 "name": "NOIR ROAST",
                 "address": "ул. Центральная, 14",
+                "table_count": 10,
                 "work_days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
                 "open_time": "08:00",
                 "close_time": "22:00",

@@ -99,3 +99,21 @@ class OrderItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product_name} × {self.quantity}"
+
+
+class PushSubscription(models.Model):
+    """Web Push подписка гостя для уведомления о готовности конкретного заказа."""
+
+    order_number = models.CharField("Номер заказа", max_length=20, db_index=True)
+    endpoint = models.URLField("Push Endpoint", max_length=800)
+    p256dh = models.CharField("Ключ p256dh", max_length=255)
+    auth = models.CharField("Ключ auth", max_length=255)
+    created_at = models.DateTimeField("Создана", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Push-подписка"
+        verbose_name_plural = "Push-подписки"
+        unique_together = ("order_number", "endpoint")
+
+    def __str__(self) -> str:
+        return f"Push #{self.order_number} ({self.id})"

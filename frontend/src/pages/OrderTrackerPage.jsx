@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bell,
+  BellRing,
   CheckCircle2,
   ChefHat,
   Clock,
@@ -15,6 +17,7 @@ import { motion } from 'framer-motion';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { formatPickupLabel, formatPrice, formatTimeShort } from '../utils/format';
+import { isPushSupported, subscribeOrdersToPush } from '../utils/push';
 import { applyAccentTheme } from '../utils/theme';
 import { ReviewPromptCard, SocialLinksRow } from '../components/SocialAndReviewLinks';
 
@@ -61,6 +64,22 @@ export default function OrderTrackerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
+  const [pushState, setPushState] = useState('idle');
+  const [pushMsg, setPushMsg] = useState('');
+
+  const handleEnablePush = async () => {
+    if (!order) return;
+    setPushState('loading');
+    setPushMsg('');
+    try {
+      await subscribeOrdersToPush([order.order_number]);
+      setPushState('done');
+      setPushMsg('Пуш придёт, как только заказ будет готов ✨');
+    } catch (err) {
+      setPushState('error');
+      setPushMsg(err.message || 'Не удалось включить уведомления.');
+    }
+  };
 
   useEffect(() => {
     const t = window.setInterval(() => setNowMs(Date.now()), 10000);
@@ -312,6 +331,44 @@ export default function OrderTrackerPage() {
               </span>
             </div>
           </div>
+
+          {(order.status === 'new' || order.status === 'preparing') && isPushSupported() && (
+            <div className="rounded-[22px] border border-white/[0.08] bg-[#161618] p-3.5">
+              <button
+                type="button"
+                disabled={pushState === 'loading' || pushState === 'done'}
+                onClick={handleEnablePush}
+                className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[14px] font-bold transition active:scale-[0.98] ${
+                  pushState === 'done'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-accent text-white shadow-[0_8px_22px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-60'
+                }`}
+              >
+                {pushState === 'done' ? (
+                  <>
+                    <BellRing className="h-4 w-4" />
+                    Уведомления включены
+                  </>
+                ) : (
+                  <>
+                    <Bell className="h-4 w-4" />
+                    {pushState === 'loading'
+                      ? 'Подключаем...'
+                      : 'Уведомить, когда будет готов'}
+                  </>
+                )}
+              </button>
+              {pushMsg && (
+                <p
+                  className={`mt-2 text-center text-[12px] ${
+                    pushState === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {pushMsg}
+                </p>
+              )}
+            </div>
+          )}
 
           {(order.status === 'ready' || isCompleted) && (
             <ReviewPromptCard settings={settings} compact />

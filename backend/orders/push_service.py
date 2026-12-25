@@ -1,0 +1,135 @@
+"""
+Сервис Web Push уведомлений гостю о статусе заказа (preparing / ready).
+
+VAPID-ключи берутся из переменных окружения (`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`)
+либо автоматически генерируются один раз и сохраняются в `backend/vapid_keys.json`
+(файл в `.gitignore`), чтобы пережить перезапуски Gunicorn без ручной настройки.
+"""
+
+import base64
+import json
+import logging
+import os
+import threading
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from django.conf import settings
+from py_vapid import Vapid02
+from pywebpush import WebPushException, webpush
+
+from .models import Order, OrderStatus, PushSubscription
+
+logger = logging.getLogger(__name__)
+_vapid_lock = threading.Lock()
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def get_vapid_keys() -> tuple[str, str]:
+    """Возвращает пару (public_key_b64url, private_key_pem_str)."""
+    env_pub = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+    env_priv = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+    if env_pub and env_priv:
+        return env_pub, env_priv
+
+    keys_file = Path(getattr(settings, "VAPID_KEYS_FILE", settings.BASE_DIR / "vapid_keys.json"))
+    with _vapid_lock:
+        if keys_file.exists():
+            try:
+                data = json.loads(keys_file.read_text(encoding="utf-8"))
+                if data.get("public_key") and data.get("private_key"):
+                    return data["public_key"], data["private_key"]
+            except Exception:
+                logger.warning("Не удалось прочитать %s, пересоздаю ключи VAPID.", keys_file)
+
+        vapid = Vapid02()
+        vapid.generate_keys()
+        raw_pub = vapid.public_key.public_bytes(
+            encoding=serialization.Encoding.X962,
+            format=serialization.PublicFormat.UncompressedPoint,
+        )
+        public_b64 = _b64url_encode(raw_pub)
+        private_pem = vapid.private_pem().decode("utf-8")
+
+        keys_file.write_text(
+            json.dumps({"public_key": public_b64, "private_key": private_pem}, indent=2),
+            encoding="utf-8",
+        )
+        return public_b64, private_pem
+
+
+def _build_status_payload(order: Order) -> dict | None:
+    if order.status == OrderStatus.PREPARING:
+        return {
+            "title": f"NOIR ROAST · #{order.order_number}",
+            "body": "Бариста уже начал готовить твой заказ ☕",
+            "url": f"/order/{order.order_number}",
+            "tag": f"order-{order.order_number}",
+        }
+    if order.status == OrderStatus.READY:
+        where = (
+            f"Несём к столу №{order.table_number}"
+            if order.order_type == "dine_in" and order.table_number
+            else "Ждём тебя у стойки выдачи!"
+        )
+        return {
+            "title": f"Заказ #{order.order_number} готов! ✨",
+            "body": where,
+            "url": f"/order/{order.order_number}",
+            "tag": f"order-{order.order_number}",
+        }
+    return None
+
+
+def _send_push_sync(order_id: int) -> None:
+    try:
+        order = Order.objects.filter(pk=order_id).first()
+        if order is None:
+            return
+        payload = _build_status_payload(order)
+        if payload is None:
+            return
+
+        subs = list(PushSubscription.objects.filter(order_number__iexact=order.order_number))
+        if not subs:
+            return
+
+        _, private_pem = get_vapid_keys()
+        claims = {"sub": getattr(settings, "VAPID_CLAIMS_EMAIL", "mailto:admin@noir-roast.makreev.ru")}
+        body = json.dumps(payload, ensure_ascii=False)
+
+        for sub in subs:
+            sub_info = {
+                "endpoint": sub.endpoint,
+                "keys": {
+                    "p256dh": sub.p256dh,
+                    "auth": sub.auth,
+                },
+            }
+            try:
+                webpush(
+                    subscription_info=sub_info,
+                    data=body,
+                    vapid_private_key=private_pem,
+                    vapid_claims=claims,
+                    ttl=3600,
+                )
+            except WebPushException as exc:
+                status_code = getattr(exc.response, "status_code", None)
+                if status_code in (404, 410):
+                    sub.delete()
+                else:
+                    logger.warning("Ошибка Web Push для #%s: %s", order.order_number, exc)
+            except Exception as exc:
+                logger.warning("Ошибка Web Push для #%s: %s", order.order_number, exc)
+    except Exception as exc:
+        logger.warning("Не удалось отправить push по заказу %s: %s", order_id, exc)
+
+
+def notify_order_status_push_async(order_id: int) -> None:
+    """Отправляет Web Push в фоновом daemon-потоке."""
+    thread = threading.Thread(target=_send_push_sync, args=(order_id,), daemon=True)
+    thread.start()

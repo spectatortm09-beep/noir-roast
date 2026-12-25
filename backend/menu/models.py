@@ -52,6 +52,7 @@ class CafeSettings(models.Model):
 
     name = models.CharField("Название заведения", max_length=120, default="NOIR ROAST")
     address = models.CharField("Адрес", max_length=255, default="ул. Центральная, 14")
+    table_count = models.PositiveIntegerField("Количество столов", default=10)
     work_days = models.JSONField("Рабочие дни", default=default_work_days, blank=True)
     open_time = models.CharField("Открытие (ЧЧ:ММ)", max_length=5, default="08:00")
     close_time = models.CharField("Закрытие (ЧЧ:ММ)", max_length=5, default="22:00")

@@ -5,9 +5,60 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Order, OrderStatus
+from .models import Order, OrderStatus, PushSubscription
+from .push_service import get_vapid_keys
 from .serializers import OrderCreateSerializer, OrderSerializer, OrderStatusUpdateSerializer
 from .services import OrderCreationService
+
+
+class PushPublicKeyView(APIView):
+    """Отдаёт публичный VAPID-ключ для подписки браузера на Web Push."""
+
+    def get(self, request):
+        pub_key, _ = get_vapid_keys()
+        return Response({"public_key": pub_key}, status=status.HTTP_200_OK)
+
+
+class PushSubscribeView(APIView):
+    """Сохраняет подписку на Web Push для одного или нескольких номеров заказов."""
+
+    def post(self, request):
+        endpoint = str(request.data.get("endpoint", "")).strip()
+        keys = request.data.get("keys") or {}
+        p256dh = str(keys.get("p256dh", "")).strip()
+        auth = str(keys.get("auth", "")).strip()
+        order_numbers = request.data.get("order_numbers") or []
+        single_number = str(request.data.get("order_number", "")).strip()
+        if single_number:
+            order_numbers = [single_number, *order_numbers]
+
+        if not endpoint or not p256dh or not auth:
+            return Response(
+                {"detail": "Некорректные данные push-подписки."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cleaned = []
+        for raw_num in order_numbers:
+            code = str(raw_num or "").strip().upper()
+            if code and code not in cleaned:
+                cleaned.append(code)
+
+        if not cleaned:
+            return Response(
+                {"detail": "Укажи хотя бы один номер заказа."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Сохраняем подписку для каждого активного номера заказа
+        for code in cleaned:
+            PushSubscription.objects.update_or_create(
+                order_number=code,
+                endpoint=endpoint,
+                defaults={"p256dh": p256dh, "auth": auth},
+            )
+
+        return Response({"ok": True, "order_numbers": cleaned}, status=status.HTTP_201_CREATED)
 
 
 class CreateOrderView(APIView):

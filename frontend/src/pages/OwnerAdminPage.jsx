@@ -14,6 +14,7 @@ import {
   Pencil,
   Percent,
   Plus,
+  QrCode,
   Search,
   Send,
   Settings,
@@ -28,6 +29,7 @@ import { formatPrice, optimizeImageUrl } from '../utils/format';
 import { applyAccentTheme } from '../utils/theme';
 import ProductEditorModal from '../components/owner/ProductEditorModal';
 import ExcelPanel from '../components/owner/ExcelPanel';
+import TableQrModal from '../components/owner/TableQrModal';
 
 function formatDuration(seconds) {
   if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return '—';
@@ -174,10 +176,12 @@ export default function OwnerAdminPage() {
   const [user, setUser] = useState(null);
 
   // Форма логина
+  const [demoAuthEnabled, setDemoAuthEnabled] = useState(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
 
   // Данные админки
   const [activeTab, setActiveTab] = useState('overview');
@@ -337,8 +341,17 @@ export default function OwnerAdminPage() {
     }
   }, []);
 
-  // Проверка сохранённого токена
+  // Проверка сохранённого токена и режима демо-входа
   useEffect(() => {
+    ownerApi
+      .getAuthConfig()
+      .then((cfg) => {
+        if (typeof cfg?.demo_auth_enabled === 'boolean') {
+          setDemoAuthEnabled(cfg.demo_auth_enabled);
+        }
+      })
+      .catch(() => {});
+
     const token = getOwnerToken();
     if (!token) {
       setAuthChecked(true);
@@ -365,7 +378,9 @@ export default function OwnerAdminPage() {
     setLoggingIn(true);
     setLoginError('');
     try {
-      const res = await ownerApi.login(username.trim(), password);
+      const res = demoAuthEnabled
+        ? await ownerApi.loginDemo()
+        : await ownerApi.login(username.trim(), password);
       setOwnerToken(res.token);
       setUser(res.user);
       setPassword('');
@@ -561,6 +576,7 @@ export default function OwnerAdminPage() {
       const payload = {
         name: cafeSettings.name,
         address: cafeSettings.address,
+        table_count: Math.max(1, Math.min(100, Number(cafeSettings.table_count) || 10)),
         work_days: Array.isArray(cafeSettings.work_days) ? cafeSettings.work_days : WEEKDAYS,
         open_time: cafeSettings.open_time || '08:00',
         close_time: cafeSettings.close_time || '22:00',
@@ -691,10 +707,13 @@ export default function OwnerAdminPage() {
               <input
                 type="text"
                 autoComplete="username"
+                disabled={demoAuthEnabled}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white focus:border-accent focus:outline-none"
+                placeholder={
+                  demoAuthEnabled ? 'Тут будет вводиться логин' : 'admin'
+                }
+                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white placeholder:text-white/35 focus:border-accent focus:outline-none disabled:opacity-60"
               />
             </div>
             <div>
@@ -702,10 +721,13 @@ export default function OwnerAdminPage() {
               <input
                 type="password"
                 autoComplete="current-password"
+                disabled={demoAuthEnabled}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white focus:border-accent focus:outline-none"
+                placeholder={
+                  demoAuthEnabled ? 'Тут будет вводиться пароль' : '••••••••'
+                }
+                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white placeholder:text-white/35 focus:border-accent focus:outline-none disabled:opacity-60"
               />
             </div>
           </div>
@@ -715,13 +737,15 @@ export default function OwnerAdminPage() {
             disabled={loggingIn}
             className="mt-5 flex w-full items-center justify-center rounded-full bg-accent py-3 text-[14.5px] font-bold text-white shadow-[0_8px_24px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-50"
           >
-            {loggingIn ? 'Входим...' : 'Войти'}
+            {loggingIn ? 'Входим...' : demoAuthEnabled ? 'Войти (демо-режим)' : 'Войти'}
           </button>
 
-          <p className="mt-4 text-center text-[11.5px] text-white/35">
-            Демо-доступ: <code className="text-white/60">admin</code> /{' '}
-            <code className="text-white/60">admin</code>
-          </p>
+          {demoAuthEnabled && (
+            <p className="mt-3.5 text-center text-[11.5px] leading-snug text-white/40">
+              Демо-режим: вход открыт без логина и пароля. Перед запуском на реальную точку
+              выключим флагом <code className="text-white/60">OWNER_DEMO_AUTH=0</code>.
+            </p>
+          )}
 
           <div className="mt-5 flex justify-center gap-4 border-t border-white/[0.06] pt-4 text-[12.5px] text-white/50">
             <Link to="/" className="hover:text-white">
@@ -1925,6 +1949,47 @@ export default function OwnerAdminPage() {
                           className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
                         />
                       </div>
+
+                      {/* Количество столов + генератор QR-кодов */}
+                      <div className="rounded-[18px] border border-white/[0.07] bg-[#0E0E10] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <div>
+                            <label className="block text-[12px] text-white/55">
+                              Количество столов в зале
+                            </label>
+                            <div className="mt-1 flex items-center gap-2">
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={cafeSettings.table_count ?? 10}
+                                onChange={(e) =>
+                                  setCafeSettings((s) => ({
+                                    ...s,
+                                    table_count: Math.max(
+                                      1,
+                                      Math.min(100, Number(e.target.value) || 1)
+                                    ),
+                                  }))
+                                }
+                                className="h-9 w-24 rounded-xl border border-white/12 bg-[#161618] px-3 text-center text-[14px] font-bold text-white focus:border-accent focus:outline-none"
+                              />
+                              <span className="text-[11.5px] text-white/40">
+                                столов (1–{cafeSettings.table_count ?? 10})
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setQrModalOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-accent/45 bg-accent/15 px-3.5 py-2 text-[12.5px] font-bold text-accent-soft transition hover:bg-accent/25 active:scale-95"
+                          >
+                            <QrCode className="h-4 w-4" />
+                            QR-коды столов
+                          </button>
+                        </div>
+                      </div>
                       <div>
                         <div className="mb-2 flex items-center justify-between">
                           <label className="text-[12px] text-white/55">Дни работы</label>
@@ -2383,6 +2448,14 @@ export default function OwnerAdminPage() {
         modifiers={modifiers}
         onClose={() => setProductModalOpen(false)}
         onSave={handleSaveProduct}
+      />
+
+      {/* Генератор QR-кодов столов */}
+      <TableQrModal
+        open={qrModalOpen}
+        tableCount={cafeSettings?.table_count ?? 10}
+        cafeName={cafeSettings?.name || 'NOIR ROAST'}
+        onClose={() => setQrModalOpen(false)}
       />
     </div>
   );

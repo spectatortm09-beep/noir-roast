@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
+  BellRing,
   CheckCircle2,
   ChefHat,
   ChevronUp,
@@ -13,6 +15,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { formatPickupLabel, formatPrice, formatTimeShort } from '../utils/format';
+import { isPushSupported, subscribeOrdersToPush } from '../utils/push';
 import { ReviewPromptCard } from './SocialAndReviewLinks';
 
 const STATUS_META = {
@@ -70,6 +73,8 @@ export default function ActiveOrdersDock({ hasCartItems = false, settings = null
   const [orders, setOrders] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [pushState, setPushState] = useState('idle'); // idle | loading | done | error
+  const [pushMsg, setPushMsg] = useState('');
 
   useEffect(() => {
     const t = window.setInterval(() => setNowMs(Date.now()), 10000);
@@ -136,6 +141,27 @@ export default function ActiveOrdersDock({ hasCartItems = false, settings = null
       return ageMs < COMPLETED_TTL_MS;
     });
   }, [sortedOrders]);
+
+  const activeOrderNumbers = useMemo(
+    () =>
+      visibleOrders
+        .filter((o) => o.status === 'new' || o.status === 'preparing')
+        .map((o) => o.order_number),
+    [visibleOrders]
+  );
+
+  const handleEnablePush = async () => {
+    setPushState('loading');
+    setPushMsg('');
+    try {
+      await subscribeOrdersToPush(activeOrderNumbers);
+      setPushState('done');
+      setPushMsg('Пуш-уведомления включены — скажем, как будет готово!');
+    } catch (err) {
+      setPushState('error');
+      setPushMsg(err.message || 'Не удалось включить уведомления.');
+    }
+  };
 
   if (visibleOrders.length === 0) return null;
 
@@ -239,6 +265,44 @@ export default function ActiveOrdersDock({ hasCartItems = false, settings = null
               </div>
 
               <div className="no-scrollbar pb-safe flex-1 space-y-3 overflow-y-auto px-5 py-4">
+                {activeOrderNumbers.length > 0 && isPushSupported() && (
+                  <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] p-3">
+                    <button
+                      type="button"
+                      disabled={pushState === 'loading' || pushState === 'done'}
+                      onClick={handleEnablePush}
+                      className={`flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-[13px] font-bold transition active:scale-[0.98] ${
+                        pushState === 'done'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-accent text-white hover:bg-accent-hover disabled:opacity-60'
+                      }`}
+                    >
+                      {pushState === 'done' ? (
+                        <>
+                          <BellRing className="h-4 w-4" />
+                          Уведомления включены
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="h-4 w-4" />
+                          {pushState === 'loading'
+                            ? 'Подключаем...'
+                            : 'Уведомить, когда будет готов'}
+                        </>
+                      )}
+                    </button>
+                    {pushMsg && (
+                      <p
+                        className={`mt-1.5 text-center text-[11.5px] ${
+                          pushState === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        {pushMsg}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {visibleOrders.map((order) => {
                   const meta = STATUS_META[order.status] || STATUS_META.new;
                   const canHide = order.status === 'completed' || order.status === 'cancelled';

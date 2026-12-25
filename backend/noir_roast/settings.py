@@ -149,3 +149,6 @@ REST_FRAMEWORK = {
 
 # Business configuration
 PROMO_DISCOUNT_PERCENT = 15
+OWNER_DEMO_AUTH = os.environ.get("OWNER_DEMO_AUTH", "1") == "1"
+VAPID_KEYS_FILE = BASE_DIR / "vapid_keys.json"
+VAPID_CLAIMS_EMAIL = os.environ.get("VAPID_CLAIMS_EMAIL", "mailto:admin@noir-roast.makreev.ru")

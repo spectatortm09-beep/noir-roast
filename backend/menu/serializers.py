@@ -9,6 +9,7 @@ class CafeSettingsSerializer(serializers.ModelSerializer):
         fields = [
             "name",
             "address",
+            "table_count",
             "work_days",
             "open_time",
             "close_time",
