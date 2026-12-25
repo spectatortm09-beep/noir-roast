@@ -10,7 +10,9 @@ UMask=007
 WorkingDirectory=/var/www/noir-roast/backend
 EnvironmentFile=-/var/www/noir-roast/.env
 ExecStart=/var/www/noir-roast/backend/.venv/bin/gunicorn \
-    --workers 3 \
+    --worker-class gthread \
+    --workers 1 \
+    --threads 4 \
     --timeout 60 \
     --bind unix:/var/www/noir-roast/backend/gunicorn.sock \
     --access-logfile - \
