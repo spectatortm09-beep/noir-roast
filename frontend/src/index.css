@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --accent: #2962ff;
+  --accent-rgb: 41 98 255;
+  --accent-soft-rgb: 144 180 255;
+  --accent-deep-rgb: 30 78 214;
+  --accent-hover-rgb: 66 118 255;
+  --accent-glow: rgba(41, 98, 255, 0.42);
+  --accent-glow-soft: rgba(41, 98, 255, 0.22);
+}
+
+@layer base {
+  html {
+    background-color: #050506;
+    color: #ffffff;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* Скрытие скроллбаров для чистых горизонтальных каруселей и чипсов */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Поддержка safe-area-inset для iOS Safari */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.pt-safe-3 {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+.pt-safe-4 {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+}
+html.ios-top-bar .pt-safe {
+  padding-top: 0px;
+}
+html.ios-top-bar .pt-safe-3 {
+  padding-top: 0.75rem;
+}
+html.ios-top-bar .pt-safe-4 {
+  padding-top: 1rem;
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.mb-safe {
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Глобальная привязка ползунков к акцентному цвету кофейни */
+input[type='range'] {
+  accent-color: rgb(var(--accent-rgb));
+}

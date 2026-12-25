@@ -1,0 +1,187 @@
+from django.core.management import call_command
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from menu.models import Modifier, Product
+from orders.models import Order, OrderStatus
+
+
+class NoirRoastAPITests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_data")
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_menu_endpoint_returns_full_tree(self):
+        res = self.client.get("/api/menu/")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["settings"]["name"], "NOIR ROAST")
+        self.assertEqual(len(data["categories"]), 6)
+        self.assertEqual(len(data["modifiers"]), 6)
+        self.assertEqual(len(data["promo_banners"]), 2)
+        total_products = sum(
+            len(sub["products"])
+            for cat in data["categories"]
+            for sub in cat["subcategories"]
+        )
+        self.assertEqual(total_products, 22)
+
+    def test_create_order_calculates_price_and_promo_on_server(self):
+        latte = Product.objects.get(name="Латте Имбирное печенье")  # 360 ₽
+        oat_milk = Modifier.objects.get(name="Овсяное молоко")  # +60 ₽
+        ginger_mousse = Modifier.objects.get(name="Имбирный мусс")  # +80 ₽
+
+        # 360 + 60 (350 мл) + 60 + 80 = 560 ₽; × 2 = 1120 ₽; -15% = 952 ₽
+        res = self.client.post(
+            "/api/orders/",
+            {
+                "order_type": "dine_in",
+                "table_number": "4",
+                "guest_comment": "Без корицы",
+                "promo_applied": True,
+                "items": [
+                    {
+                        "product_id": latte.id,
+                        "volume_ml": 350,
+                        "modifier_ids": [oat_milk.id, ginger_mousse.id],
+                        "quantity": 2,
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        order = res.json()
+        self.assertEqual(order["order_number"], "A-101")
+        self.assertEqual(order["total_price"], 952)
+        self.assertEqual(order["items"][0]["unit_price"], 560)
+        self.assertEqual(len(order["items"][0]["modifiers_snapshot"]), 2)
+
+        # Проверка гостевого трекера
+        track = self.client.get(f"/api/orders/{order['order_number']}/")
+        self.assertEqual(track.status_code, 200)
+        self.assertEqual(track.json()["status"], OrderStatus.NEW)
+
+        # Смена статуса бариста
+        patch = self.client.patch(
+            f"/api/staff/orders/{order['id']}/status/",
+            {"status": "preparing"},
+            format="json",
+        )
+        self.assertEqual(patch.status_code, 200)
+        self.assertEqual(patch.json()["status"], OrderStatus.PREPARING)
+
+    def test_toggle_stock_blocks_order_creation(self):
+        cappuccino = Product.objects.get(name="Капучино")
+        toggle = self.client.patch(f"/api/staff/products/{cappuccino.id}/toggle-stock/")
+        self.assertEqual(toggle.status_code, 200)
+        self.assertFalse(toggle.json()["in_stock"])
+
+        res = self.client.post(
+            "/api/orders/",
+            {
+                "order_type": "takeaway",
+                "pickup_time": "Через 15 мин",
+                "items": [{"product_id": cappuccino.id, "volume_ml": 250, "quantity": 1}],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_staff_orders_sorting(self):
+        latte = Product.objects.get(name="Латте")
+        r1 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        r2 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        r3 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        self.client.patch(f"/api/staff/orders/{r1['id']}/status/", {"status": "preparing"}, format="json")
+        self.client.patch(f"/api/staff/orders/{r1['id']}/status/", {"status": "ready"}, format="json")
+        self.client.patch(f"/api/staff/orders/{r1['id']}/status/", {"status": "completed"}, format="json")
+        self.client.patch(f"/api/staff/orders/{r2['id']}/status/", {"status": "preparing"}, format="json")
+
+        listing = self.client.get("/api/staff/orders/").json()
+        statuses = [o["status"] for o in listing]
+        self.assertEqual(statuses, ["new", "preparing", "completed"])
+        self.assertEqual(listing[0]["id"], r3["id"])
+
+    def test_disabled_promo_banner_blocks_discount_on_server(self):
+        from menu.models import PromoBanner
+
+        PromoBanner.objects.update(is_active=False)
+        latte = Product.objects.get(name="Латте")  # 310 ₽
+        res = self.client.post(
+            "/api/orders/",
+            {
+                "promo_applied": True,
+                "items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertFalse(data["promo_applied"])
+        self.assertEqual(data["total_price"], 310)
+
+    def test_telegram_token_hidden_in_public_api_and_message_formatted(self):
+        from menu.models import CafeSettings
+        from orders.models import Order
+        from orders.telegram_notifier import format_order_message
+
+        cafe = CafeSettings.get_solo()
+        cafe.telegram_bot_token = "123456:SECRET_TOKEN"
+        cafe.telegram_chat_id = "-100999888"
+        cafe.save()
+
+        pub_settings = self.client.get("/api/settings/").json()
+        self.assertNotIn("telegram_bot_token", pub_settings)
+        self.assertNotIn("telegram_chat_id", pub_settings)
+
+        latte = Product.objects.get(name="Латте")
+        created = self.client.post(
+            "/api/orders/",
+            {
+                "order_type": "dine_in",
+                "table_number": "5",
+                "guest_comment": "Погорячее",
+                "items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 2}],
+            },
+            format="json",
+        ).json()
+        order = Order.objects.prefetch_related("items").get(pk=created["id"])
+        msg = format_order_message(order)
+        self.assertIn(order.order_number, msg)
+        self.assertIn("За столом №5", msg)
+        self.assertIn("Латте × 2", msg)
+        self.assertIn("Погорячее", msg)
+        self.assertNotIn("🕒", msg)
+
+        # Проверяем конкретное время для заказа «С собой»
+        takeaway = self.client.post(
+            "/api/orders/",
+            {
+                "order_type": "takeaway",
+                "pickup_time": "Через 30 мин",
+                "items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}],
+            },
+            format="json",
+        ).json()
+        self.assertRegex(takeaway["pickup_time"], r"к \d{2}:\d{2} \(через 30 мин\)")
+        tw_order = Order.objects.prefetch_related("items").get(pk=takeaway["id"])
+        tw_msg = format_order_message(tw_order)
+        self.assertIn(takeaway["pickup_time"], tw_msg)
+        self.assertNotIn("🕒", tw_msg)
