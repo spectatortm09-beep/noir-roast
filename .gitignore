@@ -5,6 +5,7 @@ backend/db.sqlite3-journal
 backend/staticfiles/
 backend/vapid_keys.json
 backend/backups/
+backend/media/
 __pycache__/
 *.py[cod]
 *$py.class

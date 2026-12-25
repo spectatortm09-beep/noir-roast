@@ -340,6 +340,80 @@ class OwnerTelegramTestView(APIView):
         return Response({"ok": True})
 
 
+class OwnerUploadImageView(APIView):
+    """Загружает фото с телефона/ПК, поворачивает по EXIF, ресайзит и сохраняет в WebP."""
+
+    permission_classes = [permissions.IsAdminUser]
+    parser_classes = [MultiPartParser, FormParser]
+
+    MAX_FILE_BYTES = 12 * 1024 * 1024  # 12 МБ
+
+    def post(self, request):
+        from pathlib import Path
+        import uuid
+
+        from django.conf import settings as dj_settings
+        from PIL import Image, ImageOps
+
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"detail": "Выбери файл изображения."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if upload.size > self.MAX_FILE_BYTES:
+            return Response(
+                {"detail": "Файл слишком большой (максимум 12 МБ)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        kind = str(request.data.get("kind", "product")).strip().lower()
+        if kind not in {"product", "banner"}:
+            kind = "product"
+
+        max_size = (1280, 720) if kind == "banner" else (900, 900)
+        quality = 82 if kind == "banner" else 80
+
+        try:
+            img = Image.open(upload)
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            return Response(
+                {"detail": "Не удалось прочитать изображение. Подойдёт JPEG, PNG или WebP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Конвертация в RGB (прозрачный фон аккуратно ложится на тёмную карточку #161618)
+        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+            rgba = img.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (22, 22, 24))
+            bg.paste(rgba, mask=rgba.split()[-1])
+            img = bg
+        elif img.mode != "RGB":
+            img = img.convert("RGB")
+
+        img.thumbnail(max_size, Image.Resampling.LANCZOS)
+
+        uploads_dir = Path(dj_settings.MEDIA_ROOT) / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+        filename = f"{kind}_{uuid.uuid4().hex[:16]}.webp"
+        dest_path = uploads_dir / filename
+
+        img.save(dest_path, format="WEBP", quality=quality, method=6)
+        size_kb = round(dest_path.stat().st_size / 1024, 1)
+
+        rel_url = f"{dj_settings.MEDIA_URL.rstrip('/')}/uploads/{filename}"
+        return Response(
+            {
+                "url": rel_url,
+                "width": img.width,
+                "height": img.height,
+                "size_kb": size_kb,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class OwnerMenuExportExcelView(APIView):
     permission_classes = [permissions.IsAdminUser]
 

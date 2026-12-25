@@ -30,6 +30,7 @@ import { applyAccentTheme } from '../utils/theme';
 import ProductEditorModal from '../components/owner/ProductEditorModal';
 import ExcelPanel from '../components/owner/ExcelPanel';
 import TableQrModal from '../components/owner/TableQrModal';
+import ImageUploadField from '../components/owner/ImageUploadField';
 
 function formatDuration(seconds) {
   if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return '—';
@@ -1801,13 +1802,15 @@ export default function OwnerAdminPage() {
                   placeholder="Промокод"
                   className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
                 />
-                <input
-                  type="url"
-                  value={bannerForm.image_url}
-                  onChange={(e) => setBannerForm((f) => ({ ...f, image_url: e.target.value }))}
-                  placeholder="URL картинки"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-2"
-                />
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <ImageUploadField
+                    value={bannerForm.image_url}
+                    onChange={(url) => setBannerForm((f) => ({ ...f, image_url: url }))}
+                    kind="banner"
+                    label=""
+                    placeholder="URL картинки или загрузи фото"
+                  />
+                </div>
                 <select
                   value={bannerForm.target_category}
                   onChange={(e) =>

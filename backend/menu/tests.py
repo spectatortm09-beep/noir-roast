@@ -189,3 +189,44 @@ class OwnerAdminAndExcelTests(TestCase):
             f"/api/owner/stats/?period=custom&date_from={out_from}"
         ).json()
         self.assertEqual(out_range["orders_count"], 0)
+
+    def test_upload_image_converts_to_webp_and_resizes(self):
+        from pathlib import Path
+        from django.conf import settings as dj_settings
+        from PIL import Image
+
+        self._login()
+        buf = BytesIO()
+        Image.new("RGB", (1400, 1400), color=(41, 98, 255)).save(buf, format="PNG")
+        buf.seek(0)
+
+        upload = SimpleUploadedFile("latte.png", buf.getvalue(), content_type="image/png")
+        res = self.client.post(
+            "/api/owner/upload-image/",
+            {"file": upload, "kind": "product"},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        data = res.json()
+        self.assertTrue(data["url"].startswith("/media/uploads/product_"))
+        self.assertTrue(data["url"].endswith(".webp"))
+        self.assertEqual(data["width"], 900)
+        self.assertEqual(data["height"], 900)
+
+        # Проверяем, что созданный относительный путь /media/... принимается в PromoBanner
+        b_res = self.client.post(
+            "/api/owner/banners/",
+            {
+                "title": "Собственное фото",
+                "subtitle": "Тест",
+                "image_url": data["url"],
+                "discount_percent": 0,
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(b_res.status_code, 201, b_res.content)
+
+        # Убираем тестовый файл
+        saved_file = Path(dj_settings.MEDIA_ROOT) / data["url"].replace("/media/", "", 1)
+        saved_file.unlink(missing_ok=True)

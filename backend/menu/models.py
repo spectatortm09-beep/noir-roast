@@ -181,7 +181,7 @@ class Product(models.Model):
     name = models.CharField("Название", max_length=140)
     description = models.TextField("Описание", blank=True)
     price = models.DecimalField("Базовая цена, ₽", max_digits=8, decimal_places=2)
-    image_url = models.URLField("URL изображения", max_length=500)
+    image_url = models.CharField("URL изображения", max_length=500)
     badge_text = models.CharField("Бейдж", max_length=60, blank=True, default="")
     is_hero_promo = models.BooleanField("Hero-промо наверху", default=False)
     is_wide_card = models.BooleanField("Широкая карточка (2 колонки)", default=False)
@@ -231,7 +231,7 @@ class PromoBanner(models.Model):
 
     title = models.CharField("Заголовок", max_length=140)
     subtitle = models.CharField("Подзаголовок", max_length=255, blank=True)
-    image_url = models.URLField("URL изображения", max_length=500)
+    image_url = models.CharField("URL изображения", max_length=500)
     discount_percent = models.PositiveIntegerField("Скидка, %", default=0)
     promo_code = models.CharField("Промокод", max_length=40, blank=True)
     target_category = models.ForeignKey(

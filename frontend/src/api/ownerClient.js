@@ -141,6 +141,16 @@ export const ownerApi = {
     ownerRequest(`/banners/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteBanner: (id) => ownerRequest(`/banners/${id}/`, { method: 'DELETE' }),
 
+  uploadImage: (file, kind = 'product') => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('kind', kind);
+    return ownerRequest('/upload-image/', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
   // Excel export / import
   exportExcel: async () => {
     const token = getOwnerToken();

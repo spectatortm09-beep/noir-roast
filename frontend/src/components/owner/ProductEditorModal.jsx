@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import ImageUploadField from './ImageUploadField';
 
 const DEFAULT_VOLUMES = [
   { ml: 250, price_delta: 0 },
@@ -248,16 +249,13 @@ export default function ProductEditorModal({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-                <div>
-                  <label className="mb-1 block text-[12px] text-white/55">URL фото</label>
-                  <input
-                    type="url"
-                    value={form.image_url}
-                    onChange={(e) => updateField('image_url', e.target.value)}
-                    placeholder="https://images.unsplash.com/..."
-                    className="h-10 w-full rounded-xl border border-white/12 bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
-                  />
-                </div>
+                <ImageUploadField
+                  value={form.image_url}
+                  onChange={(url) => updateField('image_url', url)}
+                  kind="product"
+                  label="Фото (URL или загрузка в WebP)"
+                  placeholder="https://... или загрузи фото"
+                />
                 <div>
                   <label className="mb-1 block text-[12px] text-white/55">Бейдж (необяз.)</label>
                   <input

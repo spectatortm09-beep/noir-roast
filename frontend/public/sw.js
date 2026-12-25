@@ -76,10 +76,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Статические бандлы Vite и иконки: cache-first
+  // Статические бандлы Vite, иконки и загруженные WebP-фото: cache-first
   if (
     url.origin === self.location.origin &&
-    (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/'))
+    (url.pathname.startsWith('/assets/') ||
+      url.pathname.startsWith('/icons/') ||
+      url.pathname.startsWith('/media/'))
   ) {
     event.respondWith(
       caches.match(request).then(

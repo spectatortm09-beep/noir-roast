@@ -4,6 +4,15 @@ from .excel_service import make_slug, unique_slug
 from .models import CafeSettings, Category, Modifier, Product, PromoBanner, SubCategory
 
 
+def validate_image_path_or_url(value: str) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return raw
+    if raw.startswith("/media/") or raw.startswith("http://") or raw.startswith("https://"):
+        return raw
+    raise serializers.ValidationError("Укажи ссылку http(s)://... или загрузи файл с устройства.")
+
+
 class OwnerCategorySerializer(serializers.ModelSerializer):
     slug = serializers.CharField(required=False, allow_blank=True)
     subcategories_count = serializers.IntegerField(source="subcategories.count", read_only=True)
@@ -52,6 +61,7 @@ class OwnerModifierSerializer(serializers.ModelSerializer):
 
 
 class OwnerProductSerializer(serializers.ModelSerializer):
+    image_url = serializers.CharField(max_length=500, validators=[validate_image_path_or_url])
     category_id = serializers.IntegerField(source="subcategory.category.id", read_only=True)
     category_name = serializers.CharField(source="subcategory.category.name", read_only=True)
     subcategory_name = serializers.CharField(source="subcategory.name", read_only=True)
@@ -90,6 +100,7 @@ class OwnerProductSerializer(serializers.ModelSerializer):
 
 
 class OwnerPromoBannerSerializer(serializers.ModelSerializer):
+    image_url = serializers.CharField(max_length=500, validators=[validate_image_path_or_url])
     target_category_slug = serializers.CharField(
         source="target_category.slug",
         read_only=True,
