@@ -9,6 +9,7 @@ import ProductModal from '../components/ProductModal';
 import CartBar from '../components/CartBar';
 import CartModal from '../components/CartModal';
 import ActiveOrdersDock from '../components/ActiveOrdersDock';
+import InstallAppBanner from '../components/InstallAppBanner';
 import { ReviewPromptCard, SocialLinksRow } from '../components/SocialAndReviewLinks';
 import { applyAccentTheme } from '../utils/theme';
 import { optimizeImageUrl } from '../utils/format';
@@ -573,6 +574,7 @@ export default function GuestMenuPage() {
           {/* Подвал витрины + соцсети/карты (только заполненные ссылки) */}
           <footer className="mt-8 space-y-4 border-t border-white/[0.06] pt-6 text-center text-[12px] text-white/35">
             <SocialLinksRow settings={cafeSettings} />
+            <InstallAppBanner />
             <div>
               <div className="font-semibold text-white/55">{cafeSettings?.name || 'NOIR ROAST'}</div>
               <div className="mt-1">

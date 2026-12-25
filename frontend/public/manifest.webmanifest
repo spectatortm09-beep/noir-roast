@@ -1,0 +1,50 @@
+{
+  "name": "NOIR ROAST — Спешелти кофейня",
+  "short_name": "NOIR ROAST",
+  "description": "Онлайн-заказ спешелти кофе, трекер статуса и меню кофейни NOIR ROAST.",
+  "lang": "ru",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0A0A",
+  "theme_color": "#0A0A0A",
+  "categories": ["food", "shopping"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Меню кофейни",
+      "short_name": "Меню",
+      "url": "/"
+    },
+    {
+      "name": "Экран бариста",
+      "short_name": "Бариста",
+      "url": "/staff"
+    },
+    {
+      "name": "Панель владельца",
+      "short_name": "Админка",
+      "url": "/admin"
+    }
+  ]
+}
