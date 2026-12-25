@@ -57,23 +57,32 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      - name: Upload frontend/dist to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          source: "frontend/dist/*"
-          target: "/var/www/noir-roast"
-          overwrite: true
+      - name: Prepare SSH key & deploy via native SSH/SCP
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          PORT="${VPS_PORT:-22}"
+          HOST="$(printf '%s' "$VPS_HOST" | tr -d '[:space:]')"
+          USER="$(printf '%s' "$VPS_USER" | tr -d '[:space:]')"
 
-      - name: Pull backend, migrate & restart Gunicorn
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          script: |
-            bash /var/www/noir-roast/deploy/deploy.sh
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+          echo "==> Checking SSH connection..."
+          ssh $SSH_OPTS "${USER}@${HOST}" "mkdir -p /var/www/noir-roast/frontend/dist && echo SSH_OK"
+
+          echo "==> Uploading frontend/dist..."
+          tar -czf /tmp/frontend_dist.tar.gz -C frontend/dist .
+          scp -i ~/.ssh/deploy_key -P "${PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            /tmp/frontend_dist.tar.gz "${USER}@${HOST}:/tmp/frontend_dist.tar.gz"
+
+          echo "==> Extracting dist & running deploy.sh..."
+          ssh $SSH_OPTS "${USER}@${HOST}" "rm -rf /var/www/noir-roast/frontend/dist/* && tar -xzf /tmp/frontend_dist.tar.gz -C /var/www/noir-roast/frontend/dist && rm -f /tmp/frontend_dist.tar.gz && bash /var/www/noir-roast/deploy/deploy.sh"
