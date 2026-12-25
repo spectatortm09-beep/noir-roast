@@ -251,8 +251,9 @@ export default function GuestMenuPage() {
     if (banner.discount_percent > 0) {
       setPromoApplied(true);
       showToast(`Скидка ${banner.discount_percent}% включена в корзине`);
-    } else {
-      handleSelectCategory('winter');
+    }
+    if (banner.target_category_slug) {
+      handleSelectCategory(banner.target_category_slug);
     }
   };
 

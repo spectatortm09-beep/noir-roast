@@ -234,6 +234,14 @@ class PromoBanner(models.Model):
     image_url = models.URLField("URL изображения", max_length=500)
     discount_percent = models.PositiveIntegerField("Скидка, %", default=0)
     promo_code = models.CharField("Промокод", max_length=40, blank=True)
+    target_category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="promo_banners",
+        verbose_name="Якорь на категорию",
+    )
     is_active = models.BooleanField("Активен", default=True)
 
     class Meta:

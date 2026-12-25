@@ -271,6 +271,7 @@ export default function OwnerAdminPage() {
     image_url: '',
     discount_percent: 0,
     promo_code: '',
+    target_category: '',
     is_active: true,
   });
 
@@ -637,6 +638,7 @@ export default function OwnerAdminPage() {
         'https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=900&q=80',
       discount_percent: Number(bannerForm.discount_percent) || 0,
       promo_code: bannerForm.promo_code.trim(),
+      target_category: bannerForm.target_category ? Number(bannerForm.target_category) : null,
       is_active: Boolean(bannerForm.is_active),
     };
     try {
@@ -654,6 +656,7 @@ export default function OwnerAdminPage() {
         image_url: '',
         discount_percent: 0,
         promo_code: '',
+        target_category: '',
         is_active: true,
       });
       await loadAll();
@@ -1803,8 +1806,23 @@ export default function OwnerAdminPage() {
                   value={bannerForm.image_url}
                   onChange={(e) => setBannerForm((f) => ({ ...f, image_url: e.target.value }))}
                   placeholder="URL картинки"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-4"
+                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-2"
                 />
+                <select
+                  value={bannerForm.target_category}
+                  onChange={(e) =>
+                    setBannerForm((f) => ({ ...f, target_category: e.target.value }))
+                  }
+                  aria-label="Якорь на категорию"
+                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-2"
+                >
+                  <option value="">Без перехода на категорию</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      Якорь → {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <label className="flex cursor-pointer items-center gap-2 text-[13px] text-white/80">
@@ -1830,6 +1848,7 @@ export default function OwnerAdminPage() {
                           image_url: '',
                           discount_percent: 0,
                           promo_code: '',
+                          target_category: '',
                           is_active: true,
                         })
                       }
@@ -1880,11 +1899,18 @@ export default function OwnerAdminPage() {
                     <div>
                       <div className="text-[14px] font-bold text-white">{b.title}</div>
                       <div className="mt-0.5 text-[12px] text-white/45">{b.subtitle}</div>
-                      {b.promo_code && (
-                        <div className="mt-1 font-mono text-[11px] text-accent-soft">
-                          {b.promo_code}
-                        </div>
-                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        {b.promo_code && (
+                          <span className="font-mono text-[11px] text-accent-soft">
+                            {b.promo_code}
+                          </span>
+                        )}
+                        {b.target_category_name && (
+                          <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-semibold text-white/75">
+                            → {b.target_category_name}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="flex gap-1">
                       <button
@@ -1897,6 +1923,7 @@ export default function OwnerAdminPage() {
                             image_url: b.image_url,
                             discount_percent: b.discount_percent,
                             promo_code: b.promo_code,
+                            target_category: b.target_category ? String(b.target_category) : '',
                             is_active: b.is_active,
                           })
                         }

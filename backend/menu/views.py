@@ -30,7 +30,11 @@ class MenuView(APIView):
         categories_qs = Category.objects.prefetch_related(
             Prefetch("subcategories", queryset=subcategories_qs)
         ).order_by("order", "id")
-        banners_qs = PromoBanner.objects.filter(is_active=True).order_by("id")
+        banners_qs = (
+            PromoBanner.objects.select_related("target_category")
+            .filter(is_active=True)
+            .order_by("id")
+        )
         modifiers_qs = Modifier.objects.order_by("id")
 
         payload = {

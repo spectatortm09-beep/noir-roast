@@ -306,7 +306,7 @@ class OwnerProductViewSet(viewsets.ModelViewSet):
 
 class OwnerPromoBannerViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAdminUser]
-    queryset = PromoBanner.objects.order_by("id")
+    queryset = PromoBanner.objects.select_related("target_category").order_by("id")
     serializer_class = OwnerPromoBannerSerializer
 
 

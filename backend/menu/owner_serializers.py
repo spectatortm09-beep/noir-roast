@@ -90,9 +90,31 @@ class OwnerProductSerializer(serializers.ModelSerializer):
 
 
 class OwnerPromoBannerSerializer(serializers.ModelSerializer):
+    target_category_slug = serializers.CharField(
+        source="target_category.slug",
+        read_only=True,
+        default=None,
+    )
+    target_category_name = serializers.CharField(
+        source="target_category.name",
+        read_only=True,
+        default=None,
+    )
+
     class Meta:
         model = PromoBanner
-        fields = ["id", "title", "subtitle", "image_url", "discount_percent", "promo_code", "is_active"]
+        fields = [
+            "id",
+            "title",
+            "subtitle",
+            "image_url",
+            "discount_percent",
+            "promo_code",
+            "target_category",
+            "target_category_slug",
+            "target_category_name",
+            "is_active",
+        ]
 
 
 class OwnerCafeSettingsSerializer(serializers.ModelSerializer):

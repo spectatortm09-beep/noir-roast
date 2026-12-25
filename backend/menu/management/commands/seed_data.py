@@ -555,6 +555,7 @@ class Command(BaseCommand):
                 "image_url": IMAGES["promo_2"],
                 "discount_percent": 0,
                 "promo_code": "WINTER",
+                "target_category": categories.get("winter"),
                 "is_active": True,
             },
         ]
