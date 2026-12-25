@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Settings, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { formatPrice } from '../utils/format';
+import { formatPrice, optimizeImageUrl } from '../utils/format';
 
 export default function HeroSection({ settings, heroProduct, onWantClick }) {
   const closeTime =
@@ -15,8 +15,11 @@ export default function HeroSection({ settings, heroProduct, onWantClick }) {
     <section className="relative h-[56svh] min-h-[400px] max-h-[520px] w-full overflow-hidden bg-[#111]">
       {heroProduct?.image_url && (
         <motion.img
-          src={heroProduct.image_url}
+          src={optimizeImageUrl(heroProduct.image_url, 900, 76)}
           alt={heroProduct.name}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
           initial={{ scale: 1.06 }}
           animate={{ scale: 1 }}
           transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}

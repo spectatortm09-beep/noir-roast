@@ -1,3 +1,18 @@
+export function optimizeImageUrl(url, width = 480, quality = 74) {
+  if (!url || typeof url !== 'string') return url || '';
+  if (!url.includes('images.unsplash.com/')) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set('auto', 'format');
+    parsed.searchParams.set('fit', 'crop');
+    parsed.searchParams.set('w', String(width));
+    parsed.searchParams.set('q', String(quality));
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 export function formatPrice(value) {
   const num = Math.round(Number(value) || 0);
   return `${num.toLocaleString('ru-RU')} ₽`;

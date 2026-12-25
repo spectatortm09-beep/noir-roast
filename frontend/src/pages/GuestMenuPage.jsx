@@ -11,6 +11,7 @@ import CartModal from '../components/CartModal';
 import ActiveOrdersDock from '../components/ActiveOrdersDock';
 import { ReviewPromptCard, SocialLinksRow } from '../components/SocialAndReviewLinks';
 import { applyAccentTheme } from '../utils/theme';
+import { optimizeImageUrl } from '../utils/format';
 
 export default function GuestMenuPage() {
   const {
@@ -444,8 +445,10 @@ export default function GuestMenuPage() {
                                 className="group relative h-[152px] w-[290px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-white/10 bg-[#161618] text-left transition active:scale-[0.98]"
                               >
                                 <img
-                                  src={banner.image_url}
+                                  src={optimizeImageUrl(banner.image_url, 620, 72)}
                                   alt={banner.title}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />

@@ -24,7 +24,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { getOwnerToken, ownerApi, setOwnerToken } from '../api/ownerClient';
-import { formatPrice } from '../utils/format';
+import { formatPrice, optimizeImageUrl } from '../utils/format';
 import { applyAccentTheme } from '../utils/theme';
 import ProductEditorModal from '../components/owner/ProductEditorModal';
 import ExcelPanel from '../components/owner/ExcelPanel';
@@ -1218,8 +1218,10 @@ export default function OwnerAdminPage() {
                 >
                   <div className="flex items-start gap-3">
                     <img
-                      src={p.image_url}
+                      src={optimizeImageUrl(p.image_url, 180, 70)}
                       alt={p.name}
+                      loading="lazy"
+                      decoding="async"
                       className={`h-16 w-16 shrink-0 rounded-[14px] object-cover ${
                         p.in_stock ? '' : 'grayscale opacity-55'
                       }`}
@@ -1299,8 +1301,10 @@ export default function OwnerAdminPage() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <img
-                            src={p.image_url}
+                            src={optimizeImageUrl(p.image_url, 120, 70)}
                             alt={p.name}
+                            loading="lazy"
+                            decoding="async"
                             className={`h-11 w-11 shrink-0 rounded-xl object-cover ${
                               p.in_stock ? '' : 'grayscale opacity-50'
                             }`}
@@ -1827,7 +1831,13 @@ export default function OwnerAdminPage() {
                   className="overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#161618]"
                 >
                   <div className="relative h-32">
-                    <img src={b.image_url} alt={b.title} className="h-full w-full object-cover" />
+                    <img
+                      src={optimizeImageUrl(b.image_url, 600, 72)}
+                      alt={b.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
                     <span
                       className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${

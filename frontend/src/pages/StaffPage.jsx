@@ -18,7 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { formatPrice, formatRelativeTime, formatTimeShort, getPickupMeta } from '../utils/format';
+import { formatPrice, formatRelativeTime, formatTimeShort, getPickupMeta, optimizeImageUrl } from '../utils/format';
 import { playNewOrderChime, unlockAudio } from '../utils/sound';
 
 const ORDER_FILTERS = [
@@ -607,8 +607,10 @@ export default function StaffPage() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <img
-                        src={product.image_url}
+                        src={optimizeImageUrl(product.image_url, 160, 70)}
                         alt={product.name}
+                        loading="lazy"
+                        decoding="async"
                         className={`h-14 w-14 shrink-0 rounded-[14px] object-cover ${
                           product.in_stock ? '' : 'grayscale opacity-60'
                         }`}

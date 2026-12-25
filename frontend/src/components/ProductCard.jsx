@@ -1,6 +1,6 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { formatPrice } from '../utils/format';
+import { formatPrice, optimizeImageUrl } from '../utils/format';
 
 export default function ProductCard({
   product,
@@ -52,9 +52,10 @@ export default function ProductCard({
         }`}
       >
         <img
-          src={product.image_url}
+          src={optimizeImageUrl(product.image_url, wide ? 760 : 420, 72)}
           alt={product.name}
           loading="lazy"
+          decoding="async"
           className={`h-full w-full object-cover transition duration-500 ${
             isOutOfStock ? '' : 'group-hover:scale-105'
           }`}

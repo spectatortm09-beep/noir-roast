@@ -11,7 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { computeVolumeScale, formatMacro, formatPrice } from '../utils/format';
+import { computeVolumeScale, formatMacro, formatPrice, optimizeImageUrl } from '../utils/format';
 
 function ModifierIcon({ iconType, className = 'h-5 w-5' }) {
   switch (iconType) {
@@ -147,8 +147,9 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
               {/* Крупное фото */}
               <div className="relative h-[245px] w-full bg-[#161618] sm:h-[280px]">
                 <img
-                  src={product.image_url}
+                  src={optimizeImageUrl(product.image_url, 820, 76)}
                   alt={product.name}
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0E0E10] via-transparent to-black/30" />

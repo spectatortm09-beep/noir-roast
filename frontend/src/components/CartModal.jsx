@@ -15,7 +15,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
-import { formatMacro, formatPrice } from '../utils/format';
+import { formatMacro, formatPrice, optimizeImageUrl } from '../utils/format';
 
 const PICKUP_OPTIONS = ['Как можно скорее', 'Через 15 мин', 'Через 30 мин'];
 const TABLE_NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
@@ -238,8 +238,10 @@ export default function CartModal({ open, onClose, allProducts }) {
                         className="flex gap-3 rounded-[20px] border border-white/[0.06] bg-[#161618] p-3"
                       >
                         <img
-                          src={item.imageUrl}
+                          src={optimizeImageUrl(item.imageUrl, 180, 70)}
                           alt={item.name}
+                          loading="lazy"
+                          decoding="async"
                           className="h-16 w-16 shrink-0 rounded-[14px] object-cover"
                         />
                         <div className="flex min-w-0 flex-1 flex-col justify-between">
@@ -331,8 +333,10 @@ export default function CartModal({ open, onClose, allProducts }) {
                             className="flex w-[156px] shrink-0 items-center gap-2.5 rounded-[18px] border border-white/[0.07] bg-[#161618] p-2 text-left transition hover:border-white/20 active:scale-95"
                           >
                             <img
-                              src={p.image_url}
+                              src={optimizeImageUrl(p.image_url, 140, 70)}
                               alt={p.name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-11 w-11 shrink-0 rounded-[12px] object-cover"
                             />
                             <div className="min-w-0 flex-1">
