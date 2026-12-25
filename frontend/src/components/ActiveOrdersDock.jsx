@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { formatPickupLabel, formatPrice, formatTimeShort } from '../utils/format';
+import { ReviewPromptCard } from './SocialAndReviewLinks';
 
 const STATUS_META = {
   new: {
@@ -64,7 +65,7 @@ const STATUS_META = {
 
 const SORT_WEIGHT = { ready: 0, preparing: 1, new: 2, completed: 3, cancelled: 4 };
 
-export default function ActiveOrdersDock({ hasCartItems = false }) {
+export default function ActiveOrdersDock({ hasCartItems = false, settings = null }) {
   const { trackedOrderNumbers, untrackOrder } = useCart();
   const [orders, setOrders] = useState([]);
   const [expanded, setExpanded] = useState(false);
@@ -359,6 +360,13 @@ export default function ActiveOrdersDock({ hasCartItems = false }) {
                           {formatPrice(order.total_price)}
                         </span>
                       </div>
+
+                      {(order.status === 'ready' || order.status === 'completed') &&
+                        settings?.review_url && (
+                          <div className="mt-3">
+                            <ReviewPromptCard settings={settings} compact />
+                          </div>
+                        )}
                     </div>
                   );
                 })}

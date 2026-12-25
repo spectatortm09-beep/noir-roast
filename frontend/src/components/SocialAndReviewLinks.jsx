@@ -29,11 +29,7 @@ export function ReviewPromptCard({ settings, compact = false }) {
     'Понравился кофе? Оставь пару строк — нам очень важно ✨';
 
   return (
-    <div
-      className={`rounded-[22px] border border-white/[0.08] bg-[#141417]/90 ${
-        compact ? 'p-4' : 'p-4'
-      }`}
-    >
+    <div className="rounded-[22px] border border-accent/30 bg-gradient-to-br from-accent/10 via-[#151519] to-[#141417] p-4">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent-soft">
           <Star className="h-4 w-4 fill-current" />

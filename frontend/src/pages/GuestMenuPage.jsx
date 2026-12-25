@@ -24,6 +24,7 @@ export default function GuestMenuPage() {
     setPromoApplied,
     promoApplied,
     promoPercent,
+    trackedOrderNumbers,
     totals,
   } = useCart();
 
@@ -320,7 +321,15 @@ export default function GuestMenuPage() {
         />
 
         {/* Лента контента: либо живой поиск, либо все категории */}
-        <main className="pb-safe px-4 pb-36 pt-5">
+        <main
+          className={`px-4 pt-5 ${
+            totals.count > 0 && trackedOrderNumbers.length > 0
+              ? 'pb-safe-footer-2'
+              : totals.count > 0 || trackedOrderNumbers.length > 0
+              ? 'pb-safe-footer-1'
+              : 'pb-safe-footer'
+          }`}
+        >
           {searchOpen ? (
             <section>
               <div className="mb-3 flex items-center justify-between">
@@ -571,7 +580,7 @@ export default function GuestMenuPage() {
       </div>
 
       {/* Плавающий статус активных заказов гостя (поднимается над корзиной) */}
-      <ActiveOrdersDock hasCartItems={totals.count > 0} />
+      <ActiveOrdersDock hasCartItems={totals.count > 0} settings={cafeSettings} />
 
       {/* Плавающая корзина */}
       <CartBar
