@@ -148,12 +148,13 @@ export default function HeroSection({ settings, heroProducts = [], onWantClick }
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={currentProduct?.id ?? 'default'}
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/95 backdrop-blur-md">
+            {/* Без backdrop-blur внутри opacity/transform-анимации, чтобы на iOS не мигало */}
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/95">
               <Sparkles className="h-3 w-3 text-accent-soft" />
               {chipText}
             </div>
@@ -171,30 +172,31 @@ export default function HeroSection({ settings, heroProducts = [], onWantClick }
                 ? `${currentProduct.name} — тёплый спешелти со вкусом зимы`
                 : 'Латте Имбирное печенье — тёплый спешелти со вкусом зимы'}
             </p>
-
-            <div className="mt-4 flex items-center gap-3">
-              <button
-                type="button"
-                disabled={!currentProduct || !currentProduct.in_stock}
-                onClick={() => currentProduct && onWantClick(currentProduct)}
-                className="group inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/18 px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.3)] backdrop-blur-xl transition hover:bg-white/25 active:scale-95 disabled:opacity-50"
-              >
-                <span>{currentProduct?.in_stock === false ? 'Закончилось' : 'Хочу'}</span>
-                {currentProduct?.in_stock !== false && (
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-black transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </span>
-                )}
-              </button>
-
-              {currentProduct && (
-                <span className="text-[15px] font-semibold text-white/90">
-                  от {formatPrice(currentProduct.price)}
-                </span>
-              )}
-            </div>
           </motion.div>
         </AnimatePresence>
+
+        {/* Кнопка «Хочу» вынесена из анимируемого контейнера — блюр сидит стабильно и не дёргается */}
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            disabled={!currentProduct || !currentProduct.in_stock}
+            onClick={() => currentProduct && onWantClick(currentProduct)}
+            className="group inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.3)] backdrop-blur-xl transition hover:bg-white/25 active:scale-95 disabled:opacity-50"
+          >
+            <span>{currentProduct?.in_stock === false ? 'Закончилось' : 'Хочу'}</span>
+            {currentProduct?.in_stock !== false && (
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-black transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </span>
+            )}
+          </button>
+
+          {currentProduct && (
+            <span className="text-[15px] font-semibold text-white/90">
+              от {formatPrice(currentProduct.price)}
+            </span>
+          )}
+        </div>
 
         {/* Прогресс-полоски сторис (появляются только если hero-промо >= 2) */}
         {hasSlider && (
