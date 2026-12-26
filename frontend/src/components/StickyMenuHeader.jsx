@@ -13,6 +13,7 @@ function centerChipInContainer(container, chipEl) {
 
 export default function StickyMenuHeader({
   headerRef,
+  isStuck = false,
   categories,
   activeCategorySlug,
   activeSubCategorySlug,
@@ -56,7 +57,11 @@ export default function StickyMenuHeader({
   return (
     <div
       ref={headerRef}
-      className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0A0A0A]/85 px-4 pb-2.5 pt-3 backdrop-blur-xl"
+      className={`sticky top-0 z-30 border-b border-white/[0.06] px-4 pb-2.5 pt-3 transition-colors duration-150 ${
+        isStuck
+          ? 'bg-[#0A0A0A] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[180px] before:bg-[#0A0A0A]'
+          : 'bg-[#0A0A0A]/85 backdrop-blur-xl'
+      }`}
     >
       {/* Первый ряд: прибитая слева лупа + скролл главных категорий или строка поиска */}
       <div className="flex items-center gap-2">

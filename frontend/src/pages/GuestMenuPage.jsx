@@ -44,6 +44,8 @@ export default function GuestMenuPage() {
   const [toast, setToast] = useState('');
 
   const headerRef = useRef(null);
+  const headerSentinelRef = useRef(null);
+  const [headerStuck, setHeaderStuck] = useState(false);
   const sectionRefs = useRef({});
   const isProgrammaticScrollRef = useRef(false);
   const scrollTimerRef = useRef(null);
@@ -170,6 +172,13 @@ export default function GuestMenuPage() {
     let rafId = null;
     const updateActiveByScroll = () => {
       rafId = null;
+      if (headerRef.current && headerSentinelRef.current) {
+        const stuckNow =
+          headerRef.current.getBoundingClientRect().top -
+            headerSentinelRef.current.getBoundingClientRect().top >
+          2;
+        setHeaderStuck((prev) => (prev === stuckNow ? prev : stuckNow));
+      }
       if (isProgrammaticScrollRef.current) return;
 
       const headerHeight = headerRef.current?.offsetHeight || 104;
@@ -325,9 +334,13 @@ export default function GuestMenuPage() {
           <span className="h-1 w-10 rounded-full bg-white/15" />
         </div>
 
+        {/* Невидимый маркер для точного определения прилипания шапки (в т.ч. в Telegram iOS WebView) */}
+        <div ref={headerSentinelRef} className="h-px w-full" aria-hidden="true" />
+
         {/* Двухуровневая липкая шапка со Scroll Spy */}
         <StickyMenuHeader
           headerRef={headerRef}
+          isStuck={headerStuck}
           categories={categories}
           activeCategorySlug={activeCategorySlug}
           activeSubCategorySlug={activeSubCategorySlug}
