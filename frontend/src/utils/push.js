@@ -46,11 +46,25 @@ export async function subscribeOrdersToPush(orderNumbers) {
   }
   const { public_key: publicKey } = await keyResp.json();
 
+  const serverKeyBytes = urlBase64ToUint8Array(publicKey);
   let subscription = await registration.pushManager.getSubscription();
+  if (subscription) {
+    const existingKey = subscription.options?.applicationServerKey
+      ? new Uint8Array(subscription.options.applicationServerKey)
+      : null;
+    const keysMatch =
+      existingKey &&
+      existingKey.length === serverKeyBytes.length &&
+      existingKey.every((byte, idx) => byte === serverKeyBytes[idx]);
+    if (!keysMatch) {
+      await subscription.unsubscribe().catch(() => {});
+      subscription = null;
+    }
+  }
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
+      applicationServerKey: serverKeyBytes,
     });
   }
 

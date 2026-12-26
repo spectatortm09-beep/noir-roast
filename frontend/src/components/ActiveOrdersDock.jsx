@@ -75,6 +75,7 @@ export default function ActiveOrdersDock({ hasCartItems = false, settings = null
   const [nowMs, setNowMs] = useState(Date.now());
   const [pushState, setPushState] = useState('idle'); // idle | loading | done | error
   const [pushMsg, setPushMsg] = useState('');
+  const [subscribedOrders, setSubscribedOrders] = useState([]);
 
   useEffect(() => {
     const t = window.setInterval(() => setNowMs(Date.now()), 10000);
@@ -150,11 +151,24 @@ export default function ActiveOrdersDock({ hasCartItems = false, settings = null
     [visibleOrders]
   );
 
+  const hasUnsubscribedActiveOrder = useMemo(
+    () => activeOrderNumbers.some((num) => !subscribedOrders.includes(num)),
+    [activeOrderNumbers, subscribedOrders]
+  );
+
+  useEffect(() => {
+    if (pushState === 'done' && hasUnsubscribedActiveOrder) {
+      setPushState('idle');
+      setPushMsg('');
+    }
+  }, [pushState, hasUnsubscribedActiveOrder]);
+
   const handleEnablePush = async () => {
     setPushState('loading');
     setPushMsg('');
     try {
       await subscribeOrdersToPush(activeOrderNumbers);
+      setSubscribedOrders((prev) => Array.from(new Set([...prev, ...activeOrderNumbers])));
       setPushState('done');
       setPushMsg('Пуш-уведомления включены — скажем, как будет готово!');
     } catch (err) {

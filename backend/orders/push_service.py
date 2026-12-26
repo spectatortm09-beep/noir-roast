@@ -15,7 +15,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from django.conf import settings
-from py_vapid import Vapid02
+from py_vapid import Vapid, Vapid02
 from pywebpush import WebPushException, webpush
 
 from .models import Order, OrderStatus, PushSubscription
@@ -84,6 +84,16 @@ def _build_status_payload(order: Order) -> dict | None:
     return None
 
 
+def load_vapid_instance(private_key_str: str) -> Vapid02 | Vapid:
+    """Парсит приватный ключ VAPID из PEM-строки или raw base64url в объект py_vapid."""
+    raw = str(private_key_str or "").strip()
+    if "BEGIN" in raw:
+        # pywebpush.webpush() при передаче PEM-строки вызывает Vapid.from_string(),
+        # который падает с ASN.1 ValueError — поэтому передаём готовый объект Vapid02.
+        return Vapid02.from_pem(raw.encode("utf-8"))
+    return Vapid.from_string(private_key=raw)
+
+
 def _send_push_sync(order_id: int) -> None:
     try:
         order = Order.objects.filter(pk=order_id).first()
@@ -98,7 +108,8 @@ def _send_push_sync(order_id: int) -> None:
             return
 
         _, private_pem = get_vapid_keys()
-        claims = {"sub": getattr(settings, "VAPID_CLAIMS_EMAIL", "mailto:admin@noir-roast.makreev.ru")}
+        vapid_instance = load_vapid_instance(private_pem)
+        claims_email = getattr(settings, "VAPID_CLAIMS_EMAIL", "mailto:admin@noir-roast.makreev.ru")
         body = json.dumps(payload, ensure_ascii=False)
 
         for sub in subs:
@@ -109,13 +120,17 @@ def _send_push_sync(order_id: int) -> None:
                     "auth": sub.auth,
                 },
             }
+            # Отдельный dict на каждую подписку: pywebpush мутирует claims['aud'] на месте,
+            # и при разных провайдерах (FCM + Apple + Mozilla) общий dict ломал бы 2-ю отправку.
+            claims = {"sub": claims_email}
             try:
                 webpush(
                     subscription_info=sub_info,
                     data=body,
-                    vapid_private_key=private_pem,
+                    vapid_private_key=vapid_instance,
                     vapid_claims=claims,
                     ttl=3600,
+                    timeout=10,
                 )
             except WebPushException as exc:
                 status_code = getattr(exc.response, "status_code", None)

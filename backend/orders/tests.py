@@ -205,6 +205,68 @@ class NoirRoastAPITests(TestCase):
         self.assertEqual(sub_res.status_code, 201)
         self.assertEqual(PushSubscription.objects.count(), 2)
 
+    def test_push_signing_uses_vapid_object_and_isolated_audience(self):
+        import base64
+        import json
+        from unittest.mock import MagicMock, patch
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from orders.models import PushSubscription
+        from orders.push_service import _send_push_sync
+
+        # Генерируем валидные клиентские ключи P-256 + auth, чтобы pywebpush выполнил полную подпись и шифрование
+        priv_key = ec.generate_private_key(ec.SECP256R1())
+        pub_bytes = priv_key.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        p256dh = base64.urlsafe_b64encode(pub_bytes).rstrip(b"=").decode("ascii")
+        auth = base64.urlsafe_b64encode(b"0123456789abcdef").rstrip(b"=").decode("ascii")
+
+        latte = Product.objects.get(name="Латте")
+        created = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        order = Order.objects.get(pk=created["id"])
+        order.status = OrderStatus.READY
+        order.save(update_fields=["status"])
+
+        PushSubscription.objects.create(
+            order_number=order.order_number,
+            endpoint="https://fcm.googleapis.com/fcm/send/device-1",
+            p256dh=p256dh,
+            auth=auth,
+        )
+        PushSubscription.objects.create(
+            order_number=order.order_number,
+            endpoint="https://web.push.apple.com/device-2",
+            p256dh=p256dh,
+            auth=auth,
+        )
+
+        captured_auds = []
+
+        def fake_send(data, headers, **kwargs):
+            auth_header = headers.get("Authorization", "")
+            token = auth_header.split("t=", 1)[1].split(",", 1)[0]
+            payload_b64 = token.split(".")[1]
+            payload_b64 += "=" * (-len(payload_b64) % 4)
+            jwt_payload = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+            captured_auds.append(jwt_payload["aud"])
+            resp = MagicMock()
+            resp.status_code = 201
+            return resp
+
+        with patch("pywebpush.WebPusher.send", side_effect=fake_send):
+            _send_push_sync(order.id)
+
+        self.assertEqual(
+            sorted(captured_auds),
+            ["https://fcm.googleapis.com", "https://web.push.apple.com"],
+        )
+
     def test_owner_demo_auth_and_table_count(self):
         cfg = self.client.get("/api/owner/auth/login/").json()
         self.assertTrue(cfg["demo_auth_enabled"])
