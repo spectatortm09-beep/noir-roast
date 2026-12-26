@@ -58,11 +58,17 @@ export default function StickyMenuHeader({
     <div
       ref={headerRef}
       className={`sticky top-0 z-30 border-b border-white/[0.06] px-4 pb-2.5 pt-3 transition-colors duration-150 ${
-        isStuck
-          ? 'bg-[#0A0A0A] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[180px] before:bg-[#0A0A0A]'
-          : 'bg-[#0A0A0A]/85 backdrop-blur-xl'
+        isStuck ? 'bg-[#0A0A0A]' : 'bg-[#0A0A0A]/85 backdrop-blur-xl'
       }`}
     >
+      {/* Реальный элемент-заглушка (вместо pseudo ::before), чтобы в Telegram/Safari iOS над липкой шапкой ничего не просвечивало */}
+      {isStuck && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-full h-[220px] bg-[#0A0A0A]"
+        />
+      )}
+
       {/* Первый ряд: прибитая слева лупа + скролл главных категорий или строка поиска */}
       <div className="flex items-center gap-2">
         <button
