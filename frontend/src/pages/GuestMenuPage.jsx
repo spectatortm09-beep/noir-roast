@@ -12,6 +12,7 @@ import ActiveOrdersDock from '../components/ActiveOrdersDock';
 import InstallAppBanner from '../components/InstallAppBanner';
 import { ReviewPromptCard, SocialLinksRow } from '../components/SocialAndReviewLinks';
 import { applyAccentTheme } from '../utils/theme';
+import { applyPageSeo, updateCafeJsonLd } from '../utils/seo';
 import { optimizeImageUrl } from '../utils/format';
 
 export default function GuestMenuPage() {
@@ -60,6 +61,17 @@ export default function GuestMenuPage() {
         setMenuData(data);
         if (data?.settings?.accent_color) {
           applyAccentTheme(data.settings.accent_color);
+        }
+        if (data?.settings) {
+          const name = data.settings.name || 'NOIR ROAST';
+          const addr = data.settings.address || 'ул. Центральная, 14';
+          applyPageSeo({
+            title: `${name} — Спешелти кофейня | Онлайн-заказ кофе`,
+            description: `${name} (${addr}) — спешелти кофе, авторские напитки, свежая выпечка и комбо. Заказывай онлайн к столу или с собой без очереди.`,
+            robots: 'index, follow',
+            canonicalPath: '/',
+          });
+          updateCafeJsonLd(data.settings);
         }
         setError('');
 

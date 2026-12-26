@@ -27,6 +27,7 @@ import {
 import { getOwnerToken, ownerApi, setOwnerToken } from '../api/ownerClient';
 import { formatPrice, optimizeImageUrl } from '../utils/format';
 import { applyAccentTheme } from '../utils/theme';
+import { applyPageSeo } from '../utils/seo';
 import ProductEditorModal from '../components/owner/ProductEditorModal';
 import ExcelPanel from '../components/owner/ExcelPanel';
 import TableQrModal from '../components/owner/TableQrModal';
@@ -183,6 +184,15 @@ export default function OwnerAdminPage() {
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+
+  useEffect(() => {
+    applyPageSeo({
+      title: 'Панель владельца — NOIR ROAST',
+      description: 'Управление меню, акциями и настройками заведения.',
+      robots: 'noindex, nofollow',
+      canonicalPath: '/admin',
+    });
+  }, []);
 
   // Данные админки
   const [activeTab, setActiveTab] = useState('overview');

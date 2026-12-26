@@ -7,7 +7,36 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0A0A0A" />
-    <meta name="description" content="NOIR ROAST — онлайн-заказ спешелти кофе и трекер готовности." />
+    <meta
+      name="description"
+      content="NOIR ROAST — спешелти кофейня по адресу ул. Центральная, 14. Онлайн-заказ кофе с собой и к столу, авторские сезонные напитки, матча, десерты и живой статус готовности."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://noir-roast.makreev.ru/" />
+
+    <!-- Open Graph (Telegram, VK, WhatsApp) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="NOIR ROAST" />
+    <meta property="og:title" content="NOIR ROAST — Спешелти кофейня | Онлайн-заказ кофе" />
+    <meta
+      property="og:description"
+      content="Спешелти кофе, авторские напитки и свежая выпечка по адресу ул. Центральная, 14. Заказывай онлайн к столу или с собой без очереди."
+    />
+    <meta property="og:url" content="https://noir-roast.makreev.ru/" />
+    <meta property="og:image" content="https://noir-roast.makreev.ru/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="NOIR ROAST — спешелти кофейня и онлайн-заказ" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NOIR ROAST — Спешелти кофейня | Онлайн-заказ кофе" />
+    <meta
+      name="twitter:description"
+      content="Спешелти кофе, авторские напитки и свежая выпечка (ул. Центральная, 14). Онлайн-заказ без очереди и трекер готовности."
+    />
+    <meta name="twitter:image" content="https://noir-roast.makreev.ru/og-image.jpg" />
 
     <!-- PWA & iOS Safari «На экран Домой» -->
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -18,7 +47,36 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="NOIR ROAST" />
 
-    <title>NOIR ROAST — Спешелти кофейня</title>
+    <title>NOIR ROAST — Спешелти кофейня | Онлайн-заказ кофе</title>
+
+    <!-- Структурированные данные для поисковиков (Schema.org) -->
+    <script id="cafe-jsonld" type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "CafeOrCoffeeShop",
+        "name": "NOIR ROAST",
+        "description": "NOIR ROAST — спешелти кофейня (ул. Центральная, 14). Онлайн-заказ кофе с собой и к столу, авторские напитки, десерты и комбо.",
+        "url": "https://noir-roast.makreev.ru/",
+        "image": "https://noir-roast.makreev.ru/og-image.jpg",
+        "priceRange": "₽₽",
+        "servesCuisine": ["Coffee", "Specialty Coffee", "Bakery", "Desserts"],
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "ул. Центральная, 14",
+          "addressCountry": "RU"
+        },
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+            "opens": "08:00",
+            "closes": "22:00"
+          }
+        ],
+        "hasMenu": "https://noir-roast.makreev.ru/"
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
@@ -30,6 +88,14 @@
   </head>
   <body class="bg-[#050506] text-white antialiased selection:bg-[#2962FF]/40">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:440px;margin:0 auto;padding:24px;font-family:sans-serif;color:#fff;background:#0A0A0A;">
+        <h1>NOIR ROAST — Спешелти кофейня</h1>
+        <p>Адрес: ул. Центральная, 14 · Ежедневно с 08:00 до 22:00.</p>
+        <p>Онлайн-заказ классического и авторского кофе, матчи, какао, чая, свежей выпечки и комбо — с собой или к столу.</p>
+        <p>Для интерактивного меню, кастомайзера напитков и оформления заказа включите JavaScript в браузере.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -20,6 +20,7 @@ import {
 import { api } from '../api/client';
 import { formatPrice, formatRelativeTime, formatTimeShort, getPickupMeta, optimizeImageUrl } from '../utils/format';
 import { playNewOrderChime, unlockAudio } from '../utils/sound';
+import { applyPageSeo } from '../utils/seo';
 
 const ORDER_FILTERS = [
   { key: 'all', label: 'Активные' },
@@ -350,6 +351,15 @@ export default function StaffPage() {
       history: orders.filter((o) => o.status === 'completed' || o.status === 'cancelled'),
     };
   }, [orders]);
+
+  useEffect(() => {
+    applyPageSeo({
+      title: 'Экран бариста — NOIR ROAST',
+      description: 'Панель обработки заказов и стоп-листа.',
+      robots: 'noindex, nofollow',
+      canonicalPath: '/staff',
+    });
+  }, []);
 
   const activeCount = grouped.new.length + grouped.preparing.length + grouped.ready.length;
   const outOfStockCount = products.filter((p) => !p.in_stock).length;

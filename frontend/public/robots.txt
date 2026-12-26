@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /staff
+Disallow: /admin
+Disallow: /order/
+
+Sitemap: https://noir-roast.makreev.ru/sitemap.xml

@@ -163,6 +163,9 @@ export default function HeroSection({ settings, heroProducts = [], onWantClick }
               {slides.length > 1 && activeIndex > 0
                 ? currentProduct?.name || 'Сбудется ✨'
                 : 'Сбудется ✨'}
+              <span className="sr-only">
+                {' '}— {settings?.name || 'NOIR ROAST'}, спешелти кофейня и онлайн-заказ кофе
+              </span>
             </h1>
 
             <p className="mt-2 line-clamp-2 max-w-[300px] text-[14px] leading-snug text-white/80">

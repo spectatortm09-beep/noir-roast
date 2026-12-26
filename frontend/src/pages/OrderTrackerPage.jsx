@@ -19,6 +19,7 @@ import { useCart } from '../context/CartContext';
 import { formatPickupLabel, formatPrice, formatTimeShort } from '../utils/format';
 import { isPushSupported, subscribeOrdersToPush } from '../utils/push';
 import { applyAccentTheme } from '../utils/theme';
+import { applyPageSeo } from '../utils/seo';
 import { ReviewPromptCard, SocialLinksRow } from '../components/SocialAndReviewLinks';
 
 const STEPS = [
@@ -85,6 +86,15 @@ export default function OrderTrackerPage() {
     const t = window.setInterval(() => setNowMs(Date.now()), 10000);
     return () => window.clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    applyPageSeo({
+      title: `Заказ #${orderNumber} — NOIR ROAST`,
+      description: 'Отслеживание статуса готовности заказа.',
+      robots: 'noindex, nofollow',
+      canonicalPath: `/order/${orderNumber}`,
+    });
+  }, [orderNumber]);
 
   useEffect(() => {
     api
