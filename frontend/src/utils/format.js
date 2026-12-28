@@ -53,22 +53,42 @@ export function getPickupMeta(pickupTime, createdAt, nowMs = Date.now(), isFinis
   if (clockMatch && created && !Number.isNaN(created.getTime())) {
     const h = Number(clockMatch[1]);
     const m = Number(clockMatch[2]);
-    const target = new Date(created.getTime());
-    target.setHours(h, m, 0, 0);
-    // Учёт перехода через полночь
-    if (target.getTime() < created.getTime() - 60 * 1000) {
-      target.setDate(target.getDate() + 1);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      const target = new Date(created.getTime());
+      target.setHours(h, m, 0, 0);
+      // Учёт перехода через полночь
+      if (target.getTime() < created.getTime() - 60 * 1000) {
+        target.setDate(target.getDate() + 1);
+      }
+      targetMs = target.getTime();
+      hhmm = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     }
-    targetMs = target.getTime();
-    hhmm = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   } else if (minMatch && created && !Number.isNaN(created.getTime())) {
-    const mins = Number(minMatch[1]);
+    const mins = Math.min(240, Math.max(0, Number(minMatch[1])));
     const target = new Date(created.getTime() + mins * 60 * 1000);
     targetMs = target.getTime();
     hhmm = target.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
 
   if (!targetMs || !hhmm) {
+    // Для «Как можно скорее» подсвечиваем длительное ожидание (>= 15 мин)
+    if (!isFinished && created && !Number.isNaN(created.getTime())) {
+      const waitMin = Math.floor(Math.max(0, nowMs - created.getTime()) / 60000);
+      if (waitMin >= 20) {
+        return {
+          label: `${text} (ждёт ${waitMin} мин)`,
+          overdue: true,
+          urgent: true,
+        };
+      }
+      if (waitMin >= 15) {
+        return {
+          label: `${text} (ждёт ${waitMin} мин)`,
+          overdue: false,
+          urgent: true,
+        };
+      }
+    }
     return { label: text, overdue: false, urgent: false };
   }
 

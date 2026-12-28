@@ -5,6 +5,8 @@
 :root {
   --accent: #2962ff;
   --accent-rgb: 41 98 255;
+  --accent-fg: #ffffff;
+  --accent-fg-rgb: 255 255 255;
   --accent-soft-rgb: 144 180 255;
   --accent-deep-rgb: 30 78 214;
   --accent-hover-rgb: 66 118 255;
@@ -36,41 +38,60 @@
 }
 
 /* Поддержка safe-area-inset для iOS Safari */
-.pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-.pt-safe-3 {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
-}
-.pt-safe-4 {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
-}
-html.ios-top-bar .pt-safe {
-  padding-top: 0px;
-}
-html.ios-top-bar .pt-safe-3 {
-  padding-top: 0.75rem;
-}
-html.ios-top-bar .pt-safe-4 {
-  padding-top: 1rem;
-}
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-.pb-safe-footer {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7.5rem);
-}
-.pb-safe-footer-1 {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 11.5rem);
-}
-.pb-safe-footer-2 {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 15.5rem);
-}
-.mb-safe {
-  margin-bottom: env(safe-area-inset-bottom, 0px);
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pt-safe-3 {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+  .pt-safe-4 {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+  }
+  html.ios-top-bar .pt-safe {
+    padding-top: 0px;
+  }
+  html.ios-top-bar .pt-safe-3 {
+    padding-top: 0.75rem;
+  }
+  html.ios-top-bar .pt-safe-4 {
+    padding-top: 1rem;
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pb-safe-4 {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  }
+  .pb-safe-footer {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7.5rem);
+  }
+  .pb-safe-footer-1 {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 11.5rem);
+  }
+  .pb-safe-footer-2 {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 15.5rem);
+  }
+  .mb-safe {
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }
 
 /* Глобальная привязка ползунков к акцентному цвету кофейни */
 input[type='range'] {
   accent-color: rgb(var(--accent-rgb));
+}
+
+/* Уважение системной настройки снижения анимаций */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

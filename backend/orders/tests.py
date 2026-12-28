@@ -57,6 +57,7 @@ class NoirRoastAPITests(TestCase):
         order = res.json()
         self.assertEqual(order["order_number"], "A-101")
         self.assertEqual(order["total_price"], 952)
+        self.assertEqual(order["promo_discount_percent"], 15)
         self.assertEqual(order["items"][0]["unit_price"], 560)
         self.assertEqual(len(order["items"][0]["modifiers_snapshot"]), 2)
 
@@ -189,6 +190,18 @@ class NoirRoastAPITests(TestCase):
     def test_push_endpoints_and_multi_order_subscription(self):
         from orders.models import PushSubscription
 
+        latte = Product.objects.get(name="Латте")
+        o1 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        o2 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+
         key_res = self.client.get("/api/push/public-key/")
         self.assertEqual(key_res.status_code, 200)
         self.assertTrue(len(key_res.json()["public_key"]) > 20)
@@ -196,14 +209,60 @@ class NoirRoastAPITests(TestCase):
         sub_res = self.client.post(
             "/api/push/subscribe/",
             {
-                "order_numbers": ["A-101", "A-102"],
-                "endpoint": "https://push.example.com/sub/123",
+                "order_numbers": [o1["order_number"], o2["order_number"]],
+                "endpoint": "https://fcm.googleapis.com/fcm/send/123",
                 "keys": {"p256dh": "abc123", "auth": "xyz789"},
             },
             format="json",
         )
-        self.assertEqual(sub_res.status_code, 201)
+        self.assertEqual(sub_res.status_code, 201, sub_res.content)
         self.assertEqual(PushSubscription.objects.count(), 2)
+
+        # Защита от SSRF и кривых типов
+        for bad_payload in [
+            {
+                "order_numbers": [o1["order_number"]],
+                "endpoint": "http://127.0.0.1:8000/internal",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+            {
+                "order_numbers": [o1["order_number"]],
+                "endpoint": "https://169.254.169.254/latest/meta-data",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+            {
+                "order_numbers": [o1["order_number"]],
+                "endpoint": "https://evil.example.com/hook",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+            {
+                "order_numbers": "A-101",
+                "endpoint": "https://fcm.googleapis.com/fcm/send/123",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+            {
+                "order_numbers": [o1["order_number"]],
+                "endpoint": "https://fcm.googleapis.com/fcm/send/123",
+                "keys": ["not-a-dict"],
+            },
+        ]:
+            self.assertEqual(
+                self.client.post("/api/push/subscribe/", bad_payload, format="json").status_code,
+                400,
+                f"Expected 400 for {bad_payload}",
+            )
+
+        # Несуществующий заказ -> 404
+        missing_res = self.client.post(
+            "/api/push/subscribe/",
+            {
+                "order_numbers": ["A-9999"],
+                "endpoint": "https://fcm.googleapis.com/fcm/send/123",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+            format="json",
+        )
+        self.assertEqual(missing_res.status_code, 404)
 
     def test_push_signing_uses_vapid_object_and_isolated_audience(self):
         import base64
@@ -286,3 +345,97 @@ class NoirRoastAPITests(TestCase):
 
         pub = self.client.get("/api/settings/").json()
         self.assertEqual(pub["table_count"], 14)
+
+    def test_toggle_stock_parses_string_false_and_rejects_garbage(self):
+        cappuccino = Product.objects.get(name="Капучино")
+        self.assertTrue(cappuccino.in_stock)
+
+        # Строка "false" должна ставить False, а не инвертировать повторно
+        r1 = self.client.patch(
+            f"/api/staff/products/{cappuccino.id}/toggle-stock/",
+            {"in_stock": "false"},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 200)
+        self.assertFalse(r1.json()["in_stock"])
+
+        r2 = self.client.patch(
+            f"/api/staff/products/{cappuccino.id}/toggle-stock/",
+            {"in_stock": "false"},
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertFalse(r2.json()["in_stock"])
+
+        r3 = self.client.patch(
+            f"/api/staff/products/{cappuccino.id}/toggle-stock/",
+            {"in_stock": "maybe"},
+            format="json",
+        )
+        self.assertEqual(r3.status_code, 400)
+
+    def test_order_creation_pickup_overflow_and_number_retry(self):
+        from unittest.mock import patch
+        from django.db import IntegrityError
+
+        latte = Product.objects.get(name="Латте")
+
+        # Огромный pickup_time не должен вызывать OverflowError 500
+        res_overflow = self.client.post(
+            "/api/orders/",
+            {
+                "order_type": "takeaway",
+                "pickup_time": "Через 99999999 мин",
+                "items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}],
+            },
+            format="json",
+        )
+        self.assertEqual(res_overflow.status_code, 400)
+
+        # Гонка generate_next_number: первый вызов возвращает дубль, второй — свободный номер
+        o1 = self.client.post(
+            "/api/orders/",
+            {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+            format="json",
+        ).json()
+        with patch.object(
+            Order,
+            "generate_next_number",
+            side_effect=[o1["order_number"], "A-102"],
+        ):
+            r_retry = self.client.post(
+                "/api/orders/",
+                {"items": [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}]},
+                format="json",
+            )
+        self.assertEqual(r_retry.status_code, 201, r_retry.content)
+        self.assertEqual(r_retry.json()["order_number"], "A-102")
+
+        # Не больше 50 позиций в одном заказе
+        big_items = [{"product_id": latte.id, "volume_ml": 250, "quantity": 1}] * 51
+        self.assertEqual(
+            self.client.post("/api/orders/", {"items": big_items}, format="json").status_code,
+            400,
+        )
+
+    def test_backup_db_handles_empty_sqlite_file(self):
+        from io import StringIO
+        from pathlib import Path
+        import tempfile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            empty_db = Path(tmpdir) / "empty.sqlite3"
+            empty_db.write_bytes(b"")
+            err_buf = StringIO()
+            with override_settings(
+                BASE_DIR=Path(tmpdir),
+                DATABASES={
+                    "default": {
+                        "ENGINE": "django.db.backends.sqlite3",
+                        "NAME": empty_db,
+                    }
+                },
+            ):
+                call_command("backup_db", "--dry-run", stderr=err_buf)
+            self.assertIn("пуст", err_buf.getvalue())

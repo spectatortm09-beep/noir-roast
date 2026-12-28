@@ -75,7 +75,7 @@ export default function StickyMenuHeader({
           type="button"
           onClick={() => (searchOpen ? handleCloseSearch() : setSearchOpen(true))}
           aria-label={searchOpen ? 'Закрыть поиск' : 'Поиск по меню'}
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition active:scale-95 ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition active:scale-95 ${
             searchOpen
               ? 'border-accent/60 bg-accent/20 text-white'
               : 'border-white/10 bg-[#161618] text-white/80 hover:text-white'
@@ -96,20 +96,31 @@ export default function StickyMenuHeader({
             >
               <input
                 ref={searchInputRef}
-                type="text"
+                type="search"
+                enterKeyHint="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    handleCloseSearch();
+                  } else if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                  }
+                }}
                 placeholder="Найти напиток, сырники, матча..."
-                className="h-9 w-full rounded-full border border-white/15 bg-[#161618] pl-3.5 pr-9 text-[14px] text-white placeholder:text-white/40 focus:border-accent focus:outline-none"
+                className="h-10 w-full rounded-full border border-white/15 bg-[#161618] pl-3.5 pr-10 text-base text-white placeholder:text-white/50 focus:border-accent focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
                   aria-label="Очистить"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
+                  className="absolute right-0.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-white/60 hover:text-white"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </motion.div>
@@ -133,7 +144,7 @@ export default function StickyMenuHeader({
                     }}
                     type="button"
                     onClick={() => onSelectCategory(cat.slug)}
-                    className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-[14px] font-semibold tracking-tight transition active:scale-95 ${
+                    className={`relative shrink-0 rounded-full px-3.5 py-2 text-[14px] font-semibold tracking-tight transition active:scale-95 ${
                       isActive
                         ? 'bg-white text-[#0A0A0A] shadow-sm'
                         : 'bg-transparent text-white/65 hover:bg-white/[0.06] hover:text-white'
@@ -164,10 +175,10 @@ export default function StickyMenuHeader({
                 }}
                 type="button"
                 onClick={() => onSelectSubCategory(activeCategory.slug, sub.slug)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition active:scale-95 ${
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition active:scale-95 ${
                   isActive
                     ? 'border-accent/70 bg-accent/20 text-accent-soft'
-                    : 'border-white/[0.06] bg-[#161618] text-white/55 hover:text-white/85'
+                    : 'border-white/[0.06] bg-[#161618] text-white/60 hover:text-white/90'
                 }`}
               >
                 {sub.name}

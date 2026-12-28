@@ -39,8 +39,9 @@ def format_order_message(order: Order) -> str:
             match = re.search(r"через\s+(\d+)\s*мин", raw_pickup, flags=re.IGNORECASE)
             if match:
                 minutes = int(match.group(1))
-                target_dt = timezone.localtime(order.created_at) + timedelta(minutes=minutes)
-                raw_pickup = f"к {target_dt.strftime('%H:%M')} (через {minutes} мин)"
+                if 0 <= minutes <= 240:
+                    target_dt = timezone.localtime(order.created_at) + timedelta(minutes=minutes)
+                    raw_pickup = f"к {target_dt.strftime('%H:%M')} (через {minutes} мин)"
         pickup = escape(raw_pickup)
         where_line = f"🥡 <b>С собой</b> · {pickup}"
 

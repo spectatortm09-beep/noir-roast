@@ -7,11 +7,13 @@ VAPID-ключи берутся из переменных окружения (`V
 """
 
 import base64
+import ipaddress
 import json
 import logging
 import os
 import threading
 from pathlib import Path
+from urllib.parse import urlparse
 
 from cryptography.hazmat.primitives import serialization
 from django.conf import settings
@@ -22,6 +24,45 @@ from .models import Order, OrderStatus, PushSubscription
 
 logger = logging.getLogger(__name__)
 _vapid_lock = threading.Lock()
+
+ALLOWED_PUSH_EXACT_HOSTS = {
+    "fcm.googleapis.com",
+    "updates.push.services.mozilla.com",
+}
+ALLOWED_PUSH_SUFFIXES = (
+    ".push.apple.com",
+    ".notify.windows.com",
+)
+
+
+def validate_push_endpoint(endpoint: str) -> str:
+    """Проверяет, что Web Push endpoint использует HTTPS и принадлежит известному push-провайдеру."""
+    raw = str(endpoint or "").strip()
+    if not raw or len(raw) > 800:
+        raise ValueError("Некорректный endpoint push-подписки.")
+    if any(ch.isspace() or ord(ch) < 32 for ch in raw):
+        raise ValueError("Некорректный endpoint push-подписки.")
+
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise ValueError("Push endpoint должен использовать https://.")
+    if parsed.username or parsed.password:
+        raise ValueError("Push endpoint не должен содержать учётные данные.")
+
+    host = parsed.hostname.lower().rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+        raise ValueError("IP-адреса запрещены для push endpoint.")
+    except ValueError as exc:
+        if "IP-адреса" in str(exc):
+            raise
+
+    allowed = host in ALLOWED_PUSH_EXACT_HOSTS or any(
+        host.endswith(suffix) and len(host) > len(suffix) for suffix in ALLOWED_PUSH_SUFFIXES
+    )
+    if not allowed:
+        raise ValueError("Неподдерживаемый push-сервис endpoint.")
+    return raw
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -54,10 +95,17 @@ def get_vapid_keys() -> tuple[str, str]:
         public_b64 = _b64url_encode(raw_pub)
         private_pem = vapid.private_pem().decode("utf-8")
 
-        keys_file.write_text(
-            json.dumps({"public_key": public_b64, "private_key": private_pem}, indent=2),
-            encoding="utf-8",
-        )
+        payload_json = json.dumps({"public_key": public_b64, "private_key": private_pem}, indent=2)
+        fd = os.open(keys_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(payload_json)
+        except Exception:
+            raise
+        try:
+            os.chmod(keys_file, 0o600)
+        except OSError:
+            pass
         return public_b64, private_pem
 
 

@@ -103,7 +103,7 @@ export default function InstallAppBanner() {
               <button
                 type="button"
                 onClick={handleInstall}
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-accent-hover active:scale-95"
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[12px] font-bold text-accent-fg transition hover:bg-accent-hover active:scale-95"
               >
                 <Download className="h-3.5 w-3.5" />
                 Установить

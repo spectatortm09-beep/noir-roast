@@ -13,6 +13,7 @@ export default function ExcelPanel({ onImported }) {
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [mode, setMode] = useState('upsert');
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState(null);
@@ -38,6 +39,7 @@ export default function ExcelPanel({ onImported }) {
     }
     setError('');
     setReport(null);
+    setConfirmReplace(false);
     setSelectedFile(file);
   };
 
@@ -48,8 +50,20 @@ export default function ExcelPanel({ onImported }) {
     acceptFile(file);
   };
 
+  const handleDropzoneKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInputRef.current?.click();
+    }
+  };
+
   const handleImport = async () => {
     if (!selectedFile || importing) return;
+    if (mode === 'replace' && !confirmReplace) {
+      setConfirmReplace(true);
+      return;
+    }
+    setConfirmReplace(false);
     setImporting(true);
     setError('');
     setReport(null);
@@ -106,7 +120,7 @@ export default function ExcelPanel({ onImported }) {
           onClick={handleExport}
           className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-500 py-3.5 text-[14.5px] font-bold text-[#052014] shadow-[0_8px_24px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-50"
         >
-          <Download className="h-4.5 w-4.5" />
+          <Download className="h-4 w-4" />
           {exporting ? 'Формируем файл...' : 'Скачать NOIR_ROAST_menu.xlsx'}
         </button>
       </div>
@@ -126,10 +140,13 @@ export default function ExcelPanel({ onImported }) {
         <div className="mt-4 grid grid-cols-2 gap-2 rounded-[16px] bg-[#0E0E10] p-1">
           <button
             type="button"
-            onClick={() => setMode('upsert')}
+            onClick={() => {
+              setMode('upsert');
+              setConfirmReplace(false);
+            }}
             className={`rounded-xl py-2 text-[12.5px] font-semibold transition ${
               mode === 'upsert'
-                ? 'bg-accent text-white'
+                ? 'bg-accent text-accent-fg'
                 : 'text-white/55 hover:text-white'
             }`}
           >
@@ -137,7 +154,10 @@ export default function ExcelPanel({ onImported }) {
           </button>
           <button
             type="button"
-            onClick={() => setMode('replace')}
+            onClick={() => {
+              setMode('replace');
+              setConfirmReplace(false);
+            }}
             className={`rounded-xl py-2 text-[12.5px] font-semibold transition ${
               mode === 'replace'
                 ? 'bg-rose-500 text-white'
@@ -150,6 +170,10 @@ export default function ExcelPanel({ onImported }) {
 
         {/* Drag & drop */}
         <div
+          role="button"
+          tabIndex={0}
+          aria-label="Выбрать или перетащить Excel-файл (.xlsx) для импорта"
+          onKeyDown={handleDropzoneKeyDown}
           onDragOver={(e) => {
             e.preventDefault();
             setDragActive(true);
@@ -157,7 +181,7 @@ export default function ExcelPanel({ onImported }) {
           onDragLeave={() => setDragActive(false)}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-[20px] border-2 border-dashed px-4 py-8 text-center transition ${
+          className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-[20px] border-2 border-dashed px-4 py-8 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             dragActive
               ? 'border-accent bg-accent/15'
               : selectedFile
@@ -185,7 +209,7 @@ export default function ExcelPanel({ onImported }) {
               <div className="text-[14px] font-semibold text-white">
                 Перетащи .xlsx сюда или выбери файл
               </div>
-              <div className="mt-1 text-[12px] text-white/40">
+              <div className="mt-1 text-[12px] text-white/50">
                 Подойдёт выгруженный выше шаблон или свой файл с листом «Позиции»
               </div>
             </>
@@ -207,15 +231,45 @@ export default function ExcelPanel({ onImported }) {
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={!selectedFile || importing}
-          onClick={handleImport}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-[14.5px] font-bold text-white shadow-[0_8px_24px_var(--accent-glow)] transition hover:bg-accent-hover active:scale-[0.98] disabled:opacity-45"
-        >
-          <Upload className="h-4.5 w-4.5" />
-          {importing ? 'Импортируем...' : 'Загрузить и применить'}
-        </button>
+        {confirmReplace && mode === 'replace' ? (
+          <div className="mt-4 rounded-[18px] border border-rose-500/40 bg-rose-500/10 p-3.5">
+            <p className="text-[12.5px] font-medium leading-snug text-rose-100">
+              Точно заменить всё меню файлом <strong>{selectedFile?.name}</strong>? Отсутствующие
+              позиции будут удалены.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReplace(false)}
+                className="flex-1 rounded-full border border-white/15 bg-[#0E0E10] py-2.5 text-[13px] font-semibold text-white/80 hover:text-white"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={handleImport}
+                className="flex-1 rounded-full bg-rose-500 py-2.5 text-[13px] font-bold text-white transition hover:bg-rose-400 active:scale-[0.98] disabled:opacity-50"
+              >
+                {importing ? 'Заменяем...' : 'Да, заменить'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={!selectedFile || importing}
+            onClick={handleImport}
+            className={`mt-4 flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-[14.5px] font-bold transition active:scale-[0.98] disabled:opacity-45 ${
+              mode === 'replace'
+                ? 'bg-rose-500 text-white hover:bg-rose-400'
+                : 'bg-accent text-accent-fg shadow-[0_8px_24px_var(--accent-glow)] hover:bg-accent-hover'
+            }`}
+          >
+            <Upload className="h-4 w-4" />
+            {importing ? 'Импортируем...' : 'Загрузить и применить'}
+          </button>
+        )}
 
         {/* Отчёт */}
         {report && (

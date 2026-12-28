@@ -4,12 +4,12 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0A0A0A" />
     <meta
       name="description"
-      content="NOIR ROAST — спешелти кофейня по адресу ул. Центральная, 14. Онлайн-заказ кофе с собой и к столу, авторские сезонные напитки, матча, десерты и живой статус готовности."
+      content="NOIR ROAST (ул. Центральная, 14) — спешелти кофейня: авторский кофе, матча, выпечка и комбо. Онлайн-заказ к столу или с собой без очереди."
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://noir-roast.makreev.ru/" />
@@ -21,10 +21,12 @@
     <meta property="og:title" content="NOIR ROAST — Спешелти кофейня | Онлайн-заказ кофе" />
     <meta
       property="og:description"
-      content="Спешелти кофе, авторские напитки и свежая выпечка по адресу ул. Центральная, 14. Заказывай онлайн к столу или с собой без очереди."
+      content="NOIR ROAST (ул. Центральная, 14) — спешелти кофейня: авторский кофе, матча, выпечка и комбо. Онлайн-заказ к столу или с собой без очереди."
     />
     <meta property="og:url" content="https://noir-roast.makreev.ru/" />
     <meta property="og:image" content="https://noir-roast.makreev.ru/og-image.jpg" />
+    <meta property="og:image:secure_url" content="https://noir-roast.makreev.ru/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="NOIR ROAST — спешелти кофейня и онлайн-заказ" />
@@ -34,12 +36,14 @@
     <meta name="twitter:title" content="NOIR ROAST — Спешелти кофейня | Онлайн-заказ кофе" />
     <meta
       name="twitter:description"
-      content="Спешелти кофе, авторские напитки и свежая выпечка (ул. Центральная, 14). Онлайн-заказ без очереди и трекер готовности."
+      content="NOIR ROAST (ул. Центральная, 14) — спешелти кофейня: авторский кофе, матча, выпечка и комбо. Онлайн-заказ к столу или с собой без очереди."
     />
     <meta name="twitter:image" content="https://noir-roast.makreev.ru/og-image.jpg" />
+    <meta name="twitter:image:alt" content="NOIR ROAST — спешелти кофейня и онлайн-заказ" />
 
     <!-- PWA & iOS Safari «На экран Домой» -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -55,7 +59,7 @@
         "@context": "https://schema.org",
         "@type": "CafeOrCoffeeShop",
         "name": "NOIR ROAST",
-        "description": "NOIR ROAST — спешелти кофейня (ул. Центральная, 14). Онлайн-заказ кофе с собой и к столу, авторские напитки, десерты и комбо.",
+        "description": "NOIR ROAST (ул. Центральная, 14) — спешелти кофейня: авторский кофе, матча, выпечка и комбо. Онлайн-заказ к столу или с собой без очереди.",
         "url": "https://noir-roast.makreev.ru/",
         "image": "https://noir-roast.makreev.ru/og-image.jpg",
         "priceRange": "₽₽",
@@ -73,7 +77,8 @@
             "closes": "22:00"
           }
         ],
-        "hasMenu": "https://noir-roast.makreev.ru/"
+        "hasMenu": "https://noir-roast.makreev.ru/",
+        "acceptsReservations": false
       }
     </script>
 
@@ -86,14 +91,22 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#050506] text-white antialiased selection:bg-[#2962FF]/40">
+  <body class="bg-[#050506] text-white antialiased selection:bg-accent/40">
     <div id="root"></div>
     <noscript>
-      <main style="max-width:440px;margin:0 auto;padding:24px;font-family:sans-serif;color:#fff;background:#0A0A0A;">
+      <main style="max-width:440px;margin:0 auto;padding:24px;font-family:sans-serif;line-height:1.5;color:#fff;background:#0A0A0A;">
         <h1>NOIR ROAST — Спешелти кофейня</h1>
-        <p>Адрес: ул. Центральная, 14 · Ежедневно с 08:00 до 22:00.</p>
-        <p>Онлайн-заказ классического и авторского кофе, матчи, какао, чая, свежей выпечки и комбо — с собой или к столу.</p>
-        <p>Для интерактивного меню, кастомайзера напитков и оформления заказа включите JavaScript в браузере.</p>
+        <p>Адрес: ул. Центральная, 14 · График работы: Пн–Вс, 08:00 – 22:00.</p>
+        <p>Онлайн-заказ кофе и еды без очереди: выбирай напиток, объём и молоко, забирай с собой ко времени или получай прямо к столу. После оформления доступен живой статус готовности.</p>
+        <h2>Разделы меню</h2>
+        <ul>
+          <li>Сезонные авторские напитки — пряный латте, зимний раф, бамбл</li>
+          <li>Кофе — классика (капучино, латте, флэт уайт, американо), воронка V60 и фильтр, без кофеина</li>
+          <li>Не кофе — церемониальная матча, какао, согревающие чаи</li>
+          <li>Еда и десерты — сливочные и миндальные круассаны, сырники, завтраки</li>
+          <li>Комбо — выгодные наборы кофе и выпечки</li>
+        </ul>
+        <p>Для интерактивного меню, кастомайзера напитков, расчёта КБЖУ и оформления онлайн-заказа включите JavaScript в браузере.</p>
       </main>
     </noscript>
     <script type="module" src="/src/main.jsx"></script>

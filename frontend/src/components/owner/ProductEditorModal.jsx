@@ -1,13 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ImageUploadField from './ImageUploadField';
 
 const DEFAULT_VOLUMES = [
-  { ml: 250, price_delta: 0 },
-  { ml: 350, price_delta: 60 },
-  { ml: 450, price_delta: 110 },
+  { ml: '250', price_delta: '0' },
+  { ml: '350', price_delta: '60' },
+  { ml: '450', price_delta: '110' },
 ];
+
+function serializeForm(form) {
+  if (!form) return '';
+  return JSON.stringify({
+    ...form,
+    available_volumes: (form.available_volumes || []).map((v) => ({
+      ml: String(v.ml ?? ''),
+      price_delta: String(v.price_delta ?? ''),
+    })),
+    available_modifier_ids: [...(form.available_modifier_ids || [])].sort((a, b) => a - b),
+  });
+}
 
 export default function ProductEditorModal({
   open,
@@ -20,66 +32,104 @@ export default function ProductEditorModal({
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const initialSnapshotRef = useRef('');
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    if (product) {
-      setForm({
-        name: product.name || '',
-        subcategory: product.subcategory || subcategories[0]?.id || '',
-        description: product.description || '',
-        price: product.price ?? 0,
-        image_url: product.image_url || '',
-        badge_text: product.badge_text || '',
-        in_stock: Boolean(product.in_stock),
-        is_popular: Boolean(product.is_popular),
-        is_wide_card: Boolean(product.is_wide_card),
-        is_hero_promo: Boolean(product.is_hero_promo),
-        caffeine_mg: product.caffeine_mg ?? 0,
-        calories: product.calories ?? 0,
-        proteins: product.proteins ?? 0,
-        fats: product.fats ?? 0,
-        carbs: product.carbs ?? 0,
-        available_volumes: Array.isArray(product.available_volumes)
-          ? product.available_volumes.map((v) => ({
-              ml: Number(v.ml || 0),
-              price_delta: Number(v.price_delta || 0),
-            }))
-          : [],
-        available_modifier_ids: Array.isArray(product.available_modifier_ids)
-          ? [...product.available_modifier_ids]
-          : [],
-      });
-    } else {
-      setForm({
-        name: '',
-        subcategory: subcategories[0]?.id || '',
-        description: '',
-        price: 300,
-        image_url:
-          'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80',
-        badge_text: '',
-        in_stock: true,
-        is_popular: false,
-        is_wide_card: false,
-        is_hero_promo: false,
-        caffeine_mg: 90,
-        calories: 150,
-        proteins: 6,
-        fats: 7,
-        carbs: 15,
-        available_volumes: DEFAULT_VOLUMES,
-        available_modifier_ids: [],
-      });
-    }
+    setConfirmDiscard(false);
+    const nextForm = product
+      ? {
+          name: product.name || '',
+          subcategory: product.subcategory || subcategories[0]?.id || '',
+          description: product.description || '',
+          price: product.price ?? 0,
+          image_url: product.image_url || '',
+          badge_text: product.badge_text || '',
+          in_stock: Boolean(product.in_stock),
+          is_popular: Boolean(product.is_popular),
+          is_wide_card: Boolean(product.is_wide_card),
+          is_hero_promo: Boolean(product.is_hero_promo),
+          caffeine_mg: product.caffeine_mg ?? 0,
+          calories: product.calories ?? 0,
+          proteins: product.proteins ?? 0,
+          fats: product.fats ?? 0,
+          carbs: product.carbs ?? 0,
+          available_volumes: Array.isArray(product.available_volumes)
+            ? product.available_volumes.map((v) => ({
+                ml: v.ml === null || v.ml === undefined ? '' : String(v.ml),
+                price_delta:
+                  v.price_delta === null || v.price_delta === undefined
+                    ? ''
+                    : String(v.price_delta),
+              }))
+            : [],
+          available_modifier_ids: Array.isArray(product.available_modifier_ids)
+            ? [...product.available_modifier_ids]
+            : [],
+        }
+      : {
+          name: '',
+          subcategory: subcategories[0]?.id || '',
+          description: '',
+          price: 300,
+          image_url:
+            'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80',
+          badge_text: '',
+          in_stock: true,
+          is_popular: false,
+          is_wide_card: false,
+          is_hero_promo: false,
+          caffeine_mg: 90,
+          calories: 150,
+          proteins: 6,
+          fats: 7,
+          carbs: 15,
+          available_volumes: DEFAULT_VOLUMES,
+          available_modifier_ids: [],
+        };
+    setForm(nextForm);
+    initialSnapshotRef.current = serializeForm(nextForm);
   }, [open, product, subcategories]);
 
+  const isDirty = useMemo(() => {
+    if (!open || !form) return false;
+    return serializeForm(form) !== initialSnapshotRef.current;
+  }, [open, form]);
+
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    if (isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  }, [saving, isDirty, onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (confirmDiscard) {
+          setConfirmDiscard(false);
+        } else {
+          requestClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, confirmDiscard, requestClose]);
+
   const updateField = (key, value) => {
+    setConfirmDiscard(false);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const toggleModifier = (modId) => {
+    setConfirmDiscard(false);
     setForm((prev) => {
       const exists = prev.available_modifier_ids.includes(modId);
       return {
@@ -92,22 +142,25 @@ export default function ProductEditorModal({
   };
 
   const updateVolume = (idx, key, val) => {
+    setConfirmDiscard(false);
     setForm((prev) => ({
       ...prev,
       available_volumes: prev.available_volumes.map((v, i) =>
-        i === idx ? { ...v, [key]: Number(val) || 0 } : v
+        i === idx ? { ...v, [key]: val } : v
       ),
     }));
   };
 
   const addVolume = () => {
+    setConfirmDiscard(false);
     setForm((prev) => ({
       ...prev,
-      available_volumes: [...prev.available_volumes, { ml: 350, price_delta: 0 }],
+      available_volumes: [...prev.available_volumes, { ml: '350', price_delta: '0' }],
     }));
   };
 
   const removeVolume = (idx) => {
+    setConfirmDiscard(false);
     setForm((prev) => ({
       ...prev,
       available_volumes: prev.available_volumes.filter((_, i) => i !== idx),
@@ -124,20 +177,33 @@ export default function ProductEditorModal({
       setError('Выбери подкатегорию.');
       return;
     }
+    const parsedVolumes = form.available_volumes
+      .map((v) => ({
+        ml: Number(v.ml),
+        price_delta: Math.max(0, Number(v.price_delta) || 0),
+      }))
+      .filter((v) => Number.isFinite(v.ml) && v.ml > 0);
+    const uniqueMls = new Set(parsedVolumes.map((v) => v.ml));
+    if (uniqueMls.size !== parsedVolumes.length) {
+      setError('У объёмов не должно быть одинаковых значений (мл).');
+      return;
+    }
+
     setSaving(true);
     setError('');
+    setConfirmDiscard(false);
     try {
       const payload = {
         ...form,
         name: form.name.trim(),
         subcategory: Number(form.subcategory),
-        price: Number(form.price) || 0,
-        caffeine_mg: Number(form.caffeine_mg) || 0,
-        calories: Number(form.calories) || 0,
-        proteins: Number(form.proteins) || 0,
-        fats: Number(form.fats) || 0,
-        carbs: Number(form.carbs) || 0,
-        available_volumes: form.available_volumes.filter((v) => v.ml > 0),
+        price: Math.max(0, Number(form.price) || 0),
+        caffeine_mg: Math.max(0, Number(form.caffeine_mg) || 0),
+        calories: Math.max(0, Number(form.calories) || 0),
+        proteins: Math.max(0, Number(form.proteins) || 0),
+        fats: Math.max(0, Number(form.fats) || 0),
+        carbs: Math.max(0, Number(form.carbs) || 0),
+        available_volumes: parsedVolumes,
       };
       await onSave(payload, product?.id);
       onClose();
@@ -151,12 +217,17 @@ export default function ProductEditorModal({
   return (
     <AnimatePresence>
       {open && form && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-editor-title"
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={onClose}
+            onClick={requestClose}
             className="absolute inset-0 bg-black/75 backdrop-blur-sm"
           />
 
@@ -165,22 +236,23 @@ export default function ProductEditorModal({
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
-            className="relative z-10 flex h-[94dvh] w-full max-w-[740px] flex-col overflow-hidden rounded-t-[26px] border border-white/10 bg-[#101012] shadow-2xl sm:h-auto sm:max-h-[92vh] sm:rounded-[26px]"
+            className="relative z-10 flex h-[94dvh] w-full max-w-[740px] flex-col overflow-hidden rounded-t-[28px] border border-white/10 bg-[#101012] shadow-2xl sm:h-auto sm:max-h-[92vh] sm:rounded-[28px]"
           >
             {/* Шапка */}
             <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
-              <div>
-                <h2 className="text-[19px] font-extrabold text-white">
+              <div className="min-w-0 pr-3">
+                <h2 id="product-editor-title" className="truncate text-[19px] font-extrabold text-white">
                   {product ? `Редактировать: ${product.name}` : 'Новая позиция меню'}
                 </h2>
-                <p className="text-[12px] text-white/45">
+                <p className="text-[12px] text-white/50">
                   Изменения сразу попадут на гостевую витрину
                 </p>
               </div>
               <button
                 type="button"
-                onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#161618] text-white/70 hover:text-white"
+                onClick={requestClose}
+                aria-label="Закрыть окно редактирования"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#161618] text-white/75 transition hover:text-white active:scale-95"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -217,7 +289,7 @@ export default function ProductEditorModal({
                       value={form.name}
                       onChange={(e) => updateField('name', e.target.value)}
                       placeholder="Напр. Раф Лаванда"
-                      className="h-10 w-full rounded-xl border border-white/12 bg-[#161618] px-3 text-[14px] text-white focus:border-accent focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[14px] text-white focus:border-accent focus:outline-none"
                     />
                   </div>
                   <div>
@@ -225,7 +297,7 @@ export default function ProductEditorModal({
                     <select
                       value={form.subcategory}
                       onChange={(e) => updateField('subcategory', e.target.value)}
-                      className="h-10 w-full rounded-xl border border-white/12 bg-[#161618] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
                     >
                       {subcategories.map((sub) => (
                         <option key={sub.id} value={sub.id}>
@@ -242,7 +314,7 @@ export default function ProductEditorModal({
                       step="1"
                       value={form.price}
                       onChange={(e) => updateField('price', e.target.value)}
-                      className="h-10 w-full rounded-xl border border-white/12 bg-[#161618] px-3 text-[14px] text-white focus:border-accent focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[14px] text-white focus:border-accent focus:outline-none"
                     />
                   </div>
                 </div>
@@ -263,7 +335,7 @@ export default function ProductEditorModal({
                     value={form.badge_text}
                     onChange={(e) => updateField('badge_text', e.target.value)}
                     placeholder="хит / протеин 28 г"
-                    className="h-10 w-full rounded-xl border border-white/12 bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
@@ -274,7 +346,7 @@ export default function ProductEditorModal({
                   rows={2}
                   value={form.description}
                   onChange={(e) => updateField('description', e.target.value)}
-                  className="w-full resize-none rounded-xl border border-white/12 bg-[#161618] px-3 py-2 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                  className="w-full resize-none rounded-xl border border-white/[0.12] bg-[#161618] px-3 py-2 text-[13.5px] text-white focus:border-accent focus:outline-none"
                 />
               </div>
 
@@ -326,7 +398,7 @@ export default function ProductEditorModal({
                         step={field.step}
                         value={form[field.key]}
                         onChange={(e) => updateField(field.key, e.target.value)}
-                        className="h-9 w-full rounded-xl border border-white/12 bg-[#161618] px-2.5 text-[13px] text-white focus:border-accent focus:outline-none"
+                        className="h-9 w-full rounded-xl border border-white/[0.12] bg-[#161618] px-2.5 text-[13px] text-white focus:border-accent focus:outline-none"
                       />
                     </div>
                   ))}
@@ -360,7 +432,7 @@ export default function ProductEditorModal({
                           value={v.ml}
                           onChange={(e) => updateVolume(idx, 'ml', e.target.value)}
                           placeholder="мл"
-                          className="h-9 w-24 rounded-xl border border-white/12 bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:w-28"
+                          className="h-9 w-24 rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:w-28"
                         />
                         <span className="text-[12px] text-white/45">мл · +</span>
                         <input
@@ -369,13 +441,14 @@ export default function ProductEditorModal({
                           value={v.price_delta}
                           onChange={(e) => updateVolume(idx, 'price_delta', e.target.value)}
                           placeholder="₽"
-                          className="h-9 w-24 rounded-xl border border-white/12 bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:w-28"
+                          className="h-9 w-24 rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:w-28"
                         />
                         <span className="text-[12px] text-white/45">₽</span>
                         <button
                           type="button"
                           onClick={() => removeVolume(idx)}
-                          className="ml-auto rounded-lg p-1.5 text-white/40 hover:bg-rose-500/15 hover:text-rose-300"
+                          aria-label={`Удалить объём ${v.ml || idx + 1} мл`}
+                          className="ml-auto rounded-lg p-1.5 text-white/50 hover:bg-rose-500/15 hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -417,21 +490,50 @@ export default function ProductEditorModal({
             </div>
 
             {/* Подвал */}
-            <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#101012] px-6 py-4">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full border border-white/12 bg-[#161618] px-5 py-2.5 text-[13.5px] font-semibold text-white/80 hover:text-white"
-              >
-                Отмена
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-full bg-accent px-6 py-2.5 text-[13.5px] font-bold text-white shadow-[0_6px_20px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-50"
-              >
-                {saving ? 'Сохраняем...' : product ? 'Сохранить изменения' : 'Создать позицию'}
-              </button>
+            <div className="pb-safe-4 border-t border-white/[0.08] bg-[#101012] px-6 pt-4">
+              {confirmDiscard ? (
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="text-[13px] font-medium text-amber-200">
+                    Закрыть без сохранения изменений?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDiscard(false)}
+                      className="rounded-full border border-white/[0.12] bg-[#161618] px-4 py-2 text-[13px] font-semibold text-white/85 hover:text-white"
+                    >
+                      Остаться
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDiscard(false);
+                        onClose();
+                      }}
+                      className="rounded-full bg-rose-500 px-4 py-2 text-[13px] font-bold text-white hover:bg-rose-400"
+                    >
+                      Закрыть без сохранения
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={requestClose}
+                    className="rounded-full border border-white/[0.12] bg-[#161618] px-5 py-2.5 text-[13.5px] font-semibold text-white/80 hover:text-white"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-full bg-accent px-6 py-2.5 text-[13.5px] font-bold text-accent-fg shadow-[0_6px_20px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-50"
+                  >
+                    {saving ? 'Сохраняем...' : product ? 'Сохранить изменения' : 'Создать позицию'}
+                  </button>
+                </div>
+              )}
             </div>
           </motion.form>
         </div>

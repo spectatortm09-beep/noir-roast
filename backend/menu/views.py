@@ -54,6 +54,22 @@ class CafeSettingsPublicView(APIView):
         return Response(CafeSettingsSerializer(settings_obj).data, status=status.HTTP_200_OK)
 
 
+def _parse_bool_flag(raw_value):
+    if isinstance(raw_value, bool):
+        return raw_value
+    if isinstance(raw_value, int):
+        if raw_value in (0, 1):
+            return bool(raw_value)
+        return None
+    if isinstance(raw_value, str):
+        val = raw_value.strip().lower()
+        if val in {"true", "1", "yes", "да"}:
+            return True
+        if val in {"false", "0", "no", "нет"}:
+            return False
+    return None
+
+
 class ToggleProductStockView(APIView):
     """Мгновенно переключает статус наличия товара (стоп-лист)."""
 
@@ -64,9 +80,15 @@ class ToggleProductStockView(APIView):
             ),
             pk=pk,
         )
-        # Позволяем передать явное булево значение in_stock либо просто инвертировать.
-        if "in_stock" in request.data and isinstance(request.data["in_stock"], bool):
-            product.in_stock = request.data["in_stock"]
+        # Позволяем передать явное булево значение in_stock (bool, 0/1 или "true"/"false") либо инвертировать.
+        if "in_stock" in request.data and request.data["in_stock"] is not None:
+            parsed = _parse_bool_flag(request.data["in_stock"])
+            if parsed is None:
+                return Response(
+                    {"detail": "Поле in_stock должно быть булевым значением."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            product.in_stock = parsed
         else:
             product.in_stock = not product.in_stock
         product.save(update_fields=["in_stock"])

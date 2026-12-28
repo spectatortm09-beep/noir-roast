@@ -28,6 +28,28 @@ export function ReviewPromptCard({ settings, compact = false }) {
     (settings?.review_text || '').trim() ||
     'Понравился кофе? Оставь пару строк — нам очень важно ✨';
 
+  if (compact) {
+    return (
+      <div className="flex items-center justify-between gap-2.5 rounded-[16px] border border-accent/25 bg-accent/10 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accent-soft">
+            <Star className="h-3.5 w-3.5 fill-current" />
+          </span>
+          <p className="line-clamp-2 text-[12px] leading-snug text-white/80">{text}</p>
+        </div>
+        <a
+          href={reviewUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[11.5px] font-bold text-accent-fg transition hover:bg-accent-hover active:scale-95"
+        >
+          <span>Отзыв</span>
+          <ExternalLink className="h-3 w-3" />
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-[22px] border border-accent/30 bg-gradient-to-br from-accent/10 via-[#151519] to-[#141417] p-4">
       <div className="flex items-start gap-3">

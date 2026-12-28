@@ -37,14 +37,9 @@
       "url": "/"
     },
     {
-      "name": "Экран бариста",
-      "short_name": "Бариста",
-      "url": "/staff"
-    },
-    {
-      "name": "Панель владельца",
-      "short_name": "Админка",
-      "url": "/admin"
+      "name": "Заказать кофе",
+      "short_name": "Кофе",
+      "url": "/?source=pwa"
     }
   ]
 }

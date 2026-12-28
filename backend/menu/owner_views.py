@@ -1,4 +1,7 @@
 from datetime import date, datetime, time, timedelta
+from html import escape
+import logging
+import warnings
 
 from django.contrib.auth import authenticate
 from django.db.models import Count, Sum
@@ -11,7 +14,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from orders.models import Order, OrderItem, OrderStatus
-from .excel_service import MenuExcelService
+from .excel_service import MAX_EXCEL_BYTES, MenuExcelService
+
+logger = logging.getLogger(__name__)
 from .models import CafeSettings, Category, Modifier, Product, PromoBanner, SubCategory
 from .owner_serializers import (
     OwnerCafeSettingsSerializer,
@@ -119,6 +124,8 @@ class OwnerStatsView(APIView):
             start_dt = timezone.make_aware(datetime.combine(today - timedelta(days=29), time.min), tz)
             period_orders = period_orders.filter(created_at__gte=start_dt)
         elif period == "custom":
+            start_dt = None
+            end_dt = None
             if date_from_str:
                 try:
                     if "T" in date_from_str or " " in date_from_str:
@@ -133,7 +140,10 @@ class OwnerStatsView(APIView):
                         start_dt = timezone.make_aware(datetime.combine(d_from, time.min), tz)
                     period_orders = period_orders.filter(created_at__gte=start_dt)
                 except ValueError:
-                    pass
+                    return Response(
+                        {"detail": "Некорректная дата начала периода (date_from)."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
             if date_to_str:
                 try:
                     if "T" in date_to_str or " " in date_to_str:
@@ -150,7 +160,15 @@ class OwnerStatsView(APIView):
                         end_dt = timezone.make_aware(datetime.combine(d_to, time.max), tz)
                     period_orders = period_orders.filter(created_at__lte=end_dt)
                 except ValueError:
-                    pass
+                    return Response(
+                        {"detail": "Некорректная дата окончания периода (date_to)."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            if start_dt is not None and end_dt is not None and start_dt > end_dt:
+                return Response(
+                    {"detail": "Дата начала периода не может быть позже даты окончания."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         else:
             period = "all"
 
@@ -319,8 +337,10 @@ class OwnerTelegramTestView(APIView):
         from orders.telegram_notifier import send_telegram_message
 
         cafe = CafeSettings.get_solo()
-        token = str(request.data.get("telegram_bot_token", cafe.telegram_bot_token) or "").strip()
-        chat_id = str(request.data.get("telegram_chat_id", cafe.telegram_chat_id) or "").strip()
+        raw_token = str(request.data.get("telegram_bot_token") or "").strip()
+        raw_chat_id = str(request.data.get("telegram_chat_id") or "").strip()
+        token = raw_token or (cafe.telegram_bot_token or "").strip()
+        chat_id = raw_chat_id or (cafe.telegram_chat_id or "").strip()
 
         if not token or not chat_id:
             return Response(
@@ -329,7 +349,7 @@ class OwnerTelegramTestView(APIView):
             )
 
         html_text = (
-            f"✅ <b>{cafe.name}</b> — тестовое уведомление!\n"
+            f"✅ <b>{escape(cafe.name)}</b> — тестовое уведомление!\n"
             f"Бот подключён и готов присылать новые заказы сюда."
         )
         try:
@@ -347,6 +367,8 @@ class OwnerUploadImageView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     MAX_FILE_BYTES = 12 * 1024 * 1024  # 12 МБ
+    MAX_PIXELS = 20_000_000  # 20 Мп (защита от decompression bomb)
+    ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
     def post(self, request):
         from pathlib import Path
@@ -374,14 +396,35 @@ class OwnerUploadImageView(APIView):
         max_size = (1280, 720) if kind == "banner" else (900, 900)
         quality = 82 if kind == "banner" else 80
 
+        prev_max_pixels = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = self.MAX_PIXELS
         try:
-            img = Image.open(upload)
-            img = ImageOps.exif_transpose(img)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                img = Image.open(upload)
+                if img.format not in self.ALLOWED_FORMATS:
+                    return Response(
+                        {"detail": "Поддерживаются только изображения JPEG, PNG или WebP."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if img.width * img.height > self.MAX_PIXELS:
+                    return Response(
+                        {"detail": "Разрешение изображения слишком велико (максимум 20 Мп)."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                img = ImageOps.exif_transpose(img)
+        except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+            return Response(
+                {"detail": "Разрешение изображения слишком велико (максимум 20 Мп)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except Exception:
             return Response(
                 {"detail": "Не удалось прочитать изображение. Подойдёт JPEG, PNG или WebP."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        finally:
+            Image.MAX_IMAGE_PIXELS = prev_max_pixels
 
         # Конвертация в RGB (прозрачный фон аккуратно ложится на тёмную карточку #161618)
         if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
@@ -443,14 +486,22 @@ class OwnerMenuImportExcelView(APIView):
                 {"detail": "Поддерживаются только файлы формата .xlsx."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if upload.size > MAX_EXCEL_BYTES:
+            return Response(
+                {"detail": "Excel-файл слишком большой (максимум 3 МБ)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         mode = str(request.data.get("mode", "upsert")).strip().lower()
         if mode not in {"upsert", "replace"}:
             mode = "upsert"
         try:
             report = MenuExcelService.import_workbook(upload, mode=mode)
-        except Exception as exc:
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            logger.exception("Ошибка импорта Excel-файла")
             return Response(
-                {"detail": f"Не удалось прочитать Excel-файл: {exc}"},
+                {"detail": "Не удалось прочитать Excel-файл. Проверь, что это корректный .xlsx."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(report, status=status.HTTP_200_OK)

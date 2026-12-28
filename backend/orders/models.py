@@ -37,7 +37,8 @@ class Order(models.Model):
         db_index=True,
     )
     guest_comment = models.TextField("Комментарий гостя", blank=True, default="")
-    promo_applied = models.BooleanField("Применена промо-скидка 15%", default=False)
+    promo_applied = models.BooleanField("Применена промо-скидка", default=False)
+    promo_discount_percent = models.PositiveIntegerField("Скидка по промо, %", default=0)
     total_price = models.DecimalField("Итоговая сумма, ₽", max_digits=10, decimal_places=2, default=0)
     created_at = models.DateTimeField("Создан", auto_now_add=True, db_index=True)
     preparing_at = models.DateTimeField("Начат в работу", null=True, blank=True)

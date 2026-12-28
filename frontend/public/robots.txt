@@ -1,8 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /staff
-Disallow: /admin
-Disallow: /order/
+
+# Служебные разделы (/staff, /admin, /order/) намеренно не закрыты в robots.txt,
+# чтобы поисковики могли прочитать HTTP-заголовок X-Robots-Tag: noindex, nofollow
+# и не оставляли пустые URL в индексе.
 
 Sitemap: https://noir-roast.makreev.ru/sitemap.xml

@@ -117,6 +117,12 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS settings for Vite dev server and local demos
@@ -154,6 +160,7 @@ REST_FRAMEWORK = {
 
 # Business configuration
 PROMO_DISCOUNT_PERCENT = 15
+# TODO(prod): сменить дефолт OWNER_DEMO_AUTH на "0" перед запуском на реальную точку!
 OWNER_DEMO_AUTH = os.environ.get("OWNER_DEMO_AUTH", "1") == "1"
 VAPID_KEYS_FILE = BASE_DIR / "vapid_keys.json"
 VAPID_CLAIMS_EMAIL = os.environ.get("VAPID_CLAIMS_EMAIL", "mailto:admin@noir-roast.makreev.ru")

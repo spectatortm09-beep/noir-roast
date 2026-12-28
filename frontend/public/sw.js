@@ -1,11 +1,10 @@
-const SHELL_CACHE = 'noir-roast-shell-v1';
-const ASSET_CACHE = 'noir-roast-assets-v1';
-const IMAGE_CACHE = 'noir-roast-images-v1';
+const SHELL_CACHE = 'noir-roast-shell-v2';
+const ASSET_CACHE = 'noir-roast-assets-v2';
+const IMAGE_CACHE = 'noir-roast-images-v2';
 const MAX_IMAGES = 60;
 
 const SHELL_URLS = [
   '/',
-  '/manifest.webmanifest',
   '/icons/apple-touch-icon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -60,12 +59,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Навигация SPA (/, /staff, /admin, /order/...): сначала сеть, при оффлайне — кеш
-  if (request.mode === 'navigate') {
+  // Манифест: сначала сеть, при оффлайне — кеш
+  if (url.origin === self.location.origin && url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.ok) {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Навигация SPA: сначала сеть, при оффлайне — кеш.
+  // В ключ '/' сохраняем только саму главную, чтобы /staff, /admin, /order/ не затирали её.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok && url.origin === self.location.origin && url.pathname === '/') {
             const copy = response.clone();
             caches.open(SHELL_CACHE).then((cache) => cache.put('/', copy));
           }
@@ -76,13 +92,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Статические бандлы Vite, иконки и загруженные WebP-фото: cache-first
-  if (
-    url.origin === self.location.origin &&
-    (url.pathname.startsWith('/assets/') ||
-      url.pathname.startsWith('/icons/') ||
-      url.pathname.startsWith('/media/'))
-  ) {
+  // Хэшированные бандлы Vite: cache-first
+  if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>
@@ -95,6 +106,28 @@ self.addEventListener('fetch', (event) => {
             return response;
           })
       )
+    );
+    return;
+  }
+
+  // Иконки и загруженные медиа-файлы без контент-хэша: stale-while-revalidate
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/media/'))
+  ) {
+    event.respondWith(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              cache.put(request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
+      })
     );
     return;
   }
@@ -151,7 +184,16 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  const rawUrl = event.notification.data?.url || '/';
+  let targetUrl = '/';
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      targetUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    targetUrl = '/';
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {

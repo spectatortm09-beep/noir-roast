@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="NOIR ROAST">
+  <rect width="64" height="64" rx="16" fill="#0A0A0A" />
+  <ellipse cx="32" cy="32" rx="14.5" ry="20.5" fill="#FFFFFF" />
+  <path
+    d="M32.4 11.2 C25.6 22, 39.2 42, 31.6 52.8"
+    fill="none"
+    stroke="#0A0A0A"
+    stroke-width="4.2"
+    stroke-linecap="round"
+  />
+  <path
+    d="M28.6 12.2 C22.4 22.8, 34.4 41.2, 27.8 51.6"
+    fill="none"
+    stroke="#2962FF"
+    stroke-width="2.6"
+    stroke-linecap="round"
+  />
+</svg>

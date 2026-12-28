@@ -39,7 +39,9 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
     const volumes = product.available_volumes || [];
     setSelectedVolume(volumes[1] || volumes[0] || null);
     setSelectedModIds([]);
-  }, [product]);
+    // Сбрасываем выбор только при открытии нового товара (не при фоновом рефреше меню)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
 
   useEffect(() => {
     if (!product) return;
@@ -121,11 +123,14 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
           />
 
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={product.name}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            className="relative z-10 flex h-[94dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[30px] border border-white/10 bg-[#0E0E10] shadow-2xl sm:h-[88vh] sm:rounded-[30px]"
+            className="relative z-10 flex h-[94dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[28px] border border-white/10 bg-[#0E0E10] shadow-2xl sm:h-[88vh] sm:rounded-[28px]"
           >
             {/* Верхняя панель с закрытием */}
             <div className="pt-safe-4 absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4">
@@ -136,7 +141,7 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
                 type="button"
                 onClick={onClose}
                 aria-label="Закрыть"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white backdrop-blur-md transition hover:bg-black/70 active:scale-95"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-md transition hover:bg-black/75 active:scale-95"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -166,29 +171,29 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
                 )}
 
                 {/* Строка КБЖУ и кофеина */}
-                <div className="mt-4 grid grid-cols-5 gap-1.5 rounded-[18px] border border-white/[0.07] bg-[#161618] p-3 text-center">
+                <div className="mt-4 grid grid-cols-5 gap-1.5 rounded-[18px] border border-white/[0.07] bg-[#161618] p-3 text-center tabular-nums">
                   <div>
                     <div className="text-[13px] font-bold text-white">{calculated.calories}</div>
-                    <div className="text-[10px] text-white/45">ккал</div>
+                    <div className="text-[10px] text-white/55">ккал</div>
                   </div>
                   <div>
                     <div className="text-[13px] font-bold text-white">{calculated.proteins} г</div>
-                    <div className="text-[10px] text-white/45">белки</div>
+                    <div className="text-[10px] text-white/55">белки</div>
                   </div>
                   <div>
                     <div className="text-[13px] font-bold text-white">{calculated.fats} г</div>
-                    <div className="text-[10px] text-white/45">жиры</div>
+                    <div className="text-[10px] text-white/55">жиры</div>
                   </div>
                   <div>
                     <div className="text-[13px] font-bold text-white">{calculated.carbs} г</div>
-                    <div className="text-[10px] text-white/45">углеводы</div>
+                    <div className="text-[10px] text-white/55">углеводы</div>
                   </div>
                   <div className="border-l border-white/10">
                     <div className="inline-flex items-center justify-center gap-0.5 text-[13px] font-bold text-accent-soft">
                       <Zap className="h-3 w-3" />
                       {calculated.caffeine}
                     </div>
-                    <div className="text-[10px] text-white/45">мг коф.</div>
+                    <div className="text-[10px] text-white/55">мг коф.</div>
                   </div>
                 </div>
 
@@ -207,16 +212,16 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
                             key={opt.ml}
                             type="button"
                             onClick={() => setSelectedVolume(opt)}
-                            className={`flex flex-col items-center justify-center rounded-[14px] py-2.5 transition active:scale-95 ${
+                            className={`flex flex-col items-center justify-center rounded-[14px] py-2.5 tabular-nums transition active:scale-95 ${
                               isSelected
-                                ? 'bg-accent text-white shadow-[0_6px_18px_var(--accent-glow)]'
-                                : 'text-white/65 hover:bg-white/[0.05] hover:text-white'
+                                ? 'bg-accent text-accent-fg shadow-[0_6px_18px_var(--accent-glow)]'
+                                : 'text-white/70 hover:bg-white/[0.05] hover:text-white'
                             }`}
                           >
                             <span className="text-[14px] font-bold">{opt.ml} мл</span>
                             <span
                               className={`text-[11px] ${
-                                isSelected ? 'text-white/85' : 'text-white/40'
+                                isSelected ? 'text-accent-fg/80' : 'text-white/50'
                               }`}
                             >
                               {Number(opt.price_delta) > 0 ? `+${opt.price_delta} ₽` : 'база'}
@@ -249,7 +254,7 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
                             }`}
                           >
                             {active && (
-                              <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white">
+                              <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-fg">
                                 <Check className="h-3 w-3" />
                               </span>
                             )}
@@ -263,11 +268,11 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
                             <span className="line-clamp-2 text-[12.5px] font-semibold leading-tight">
                               {mod.name}
                             </span>
-                            <span className="mt-1.5 text-[12px] font-bold text-accent-soft">
+                            <span className="mt-1.5 text-[12px] font-bold tabular-nums text-accent-soft">
                               +{Math.round(Number(mod.price_delta))} ₽
                             </span>
                             {mod.calories_delta > 0 && (
-                              <span className="text-[10px] text-white/40">
+                              <span className="text-[10px] tabular-nums text-white/50">
                                 +{mod.calories_delta} ккал
                               </span>
                             )}
@@ -281,12 +286,17 @@ export default function ProductModal({ product, allModifiers, onClose, onAddToCa
             </div>
 
             {/* Нижняя фиксированная кнопка добавления */}
-            <div className="pb-safe absolute inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#0E0E10]/95 px-5 pb-4 pt-3 backdrop-blur-xl">
+            <div className="pb-safe-4 absolute inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#0E0E10]/95 px-5 pt-3 backdrop-blur-xl">
+              {!product.in_stock && (
+                <div className="mb-2 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-1.5 text-center text-[12px] font-semibold text-rose-200">
+                  Позиция только что попала в стоп-лист
+                </div>
+              )}
               <button
                 type="button"
                 disabled={!product.in_stock}
                 onClick={handleAdd}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-accent to-accent-soft py-3.5 text-[16px] font-bold text-white shadow-[0_10px_28px_var(--accent-glow)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-accent-deep to-accent py-3.5 text-[16px] font-bold tabular-nums text-accent-fg shadow-[0_10px_28px_var(--accent-glow)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
               >
                 {product.in_stock ? `+ ${formatPrice(calculated.price)}` : 'Нет в наличии'}
               </button>

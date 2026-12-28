@@ -66,3 +66,23 @@ certbot --nginx -d noir-roast.makreev.ru
 После этого каждый `git push origin main` сам прогоняет тесты бэка, собирает фронт и выкатывает свежую версию на `https://noir-roast.makreev.ru`.
 
 > После первичного запуска зайди на `https://noir-roast.makreev.ru/admin` (`admin` / `admin`), смени пароль при необходимости и впиши токен/chat ID Telegram-бота в «Настройки кофейни» (база в `.gitignore`, поэтому токен на прод не уезжает сам).
+
+---
+
+## Чек-лист перед боевым запуском (вырубить демо-режим!)
+
+Сейчас демо-доступ в `/admin` и открытый экран бариста `/api/staff/*` намеренно оставлены включёнными для показа. **Перед запуском на реальную кофейню обязательно выполни всё ниже:**
+
+- [ ] **Выключить демо-авторизацию владельца:** добавить в `/var/www/noir-roast/.env` строку `OWNER_DEMO_AUTH=0` и перезапустить `systemctl restart noir-roast` (а также сменить дефолт в `backend/noir_roast/settings.py` на `"0"`).
+- [ ] **Сменить пароль `admin`:** `python manage.py changepassword admin` (и убрать дефолтный пароль `"admin"` из `seed_data.py` / автосоздание в `owner_views.py`).
+- [ ] **Закрыть `/api/staff/*` авторизацией:** добавить проверку прав (`IsAdminUser` или отдельную роль бариста / PIN-сессию) на `StaffOrderListView`, `StaffOrderStatusUpdateView` и `ToggleProductStockView`, а также сменить `DEFAULT_PERMISSION_CLASSES` в DRF с `AllowAny` на `IsAuthenticated`.
+- [ ] **Проверить `.env` продакшена:**
+  - `DJANGO_DEBUG=0` (отключает трассировки и `CORS_ALLOW_ALL_ORIGINS`)
+  - длинный случайный `DJANGO_SECRET_KEY` (сгенерировать через `secrets.token_urlsafe(50)`)
+  - строгий `DJANGO_ALLOWED_HOSTS` (без `*`)
+  - явные `CORS_ALLOWED_ORIGINS` и `CSRF_TRUSTED_ORIGINS` (только `https://noir-roast.makreev.ru`)
+- [ ] **Убрать `User=root` у Gunicorn:** создать системного пользователя `noirroast`, перевести `deploy/noir-roast.service` на `User=noirroast`, `UMask=027`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `PrivateTmp=true`; выдать права записи только на `backend/media/`, `backend/backups/` и `db.sqlite3`, а на `backend/vapid_keys.json` — `chmod 600`.
+- [ ] **Защитить SSH и CI/CD:** отказаться от `VPS_USER=root` в пользу отдельного deploy-пользователя с узким `sudo` на `systemctl restart noir-roast`; заменить `StrictHostKeyChecking=no` в `.github/workflows/deploy.yml` на проверку `known_hosts` из секрета; поставить `fail2ban` и `limit_req` в Nginx.
+- [ ] **Шифровать и автоматизировать бэкапы:** настроить `cron` для `python manage.py backup_db` и шифровать архив (`age` / GPG) перед отправкой в Telegram (либо перенести бэкапы в приватный S3/object storage), т.к. дамп SQLite содержит хэши паролей, токены и токен TG-бота.
+- [ ] **Усилить парсинг Excel и трекинг заказов:** добавить `defusedxml` в `requirements.txt` (защита от XML entity-атак в `.xlsx`), настроить `ScopedRateThrottle` в DRF и при необходимости заменить последовательные `A-101` в URL трекера на криптостойкий `tracking_token`.
+- [ ] **Включить HTTPS-редирект и HSTS** в Nginx (после выпуска Certbot).

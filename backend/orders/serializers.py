@@ -41,6 +41,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "status_label",
             "guest_comment",
             "promo_applied",
+            "promo_discount_percent",
             "total_price",
             "created_at",
             "preparing_at",
@@ -57,6 +58,7 @@ class OrderItemCreateSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=1),
         required=False,
         default=list,
+        max_length=20,
     )
     quantity = serializers.IntegerField(min_value=1, max_value=99, default=1)
 
@@ -72,7 +74,7 @@ class OrderCreateSerializer(serializers.Serializer):
     )
     guest_comment = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     promo_applied = serializers.BooleanField(required=False, default=False)
-    items = OrderItemCreateSerializer(many=True, allow_empty=False)
+    items = OrderItemCreateSerializer(many=True, allow_empty=False, max_length=50)
 
 
 class OrderStatusUpdateSerializer(serializers.Serializer):

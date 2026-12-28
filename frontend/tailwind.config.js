@@ -6,6 +6,7 @@ export default {
       colors: {
         accent: {
           DEFAULT: 'rgb(var(--accent-rgb) / <alpha-value>)',
+          fg: 'rgb(var(--accent-fg-rgb) / <alpha-value>)',
           soft: 'rgb(var(--accent-soft-rgb) / <alpha-value>)',
           deep: 'rgb(var(--accent-deep-rgb) / <alpha-value>)',
           hover: 'rgb(var(--accent-hover-rgb) / <alpha-value>)',

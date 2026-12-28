@@ -46,7 +46,7 @@ function formatDuration(seconds) {
 }
 
 function getSpeedTone(seconds, goodLimit, warnLimit) {
-  if (seconds === null || seconds === undefined) return 'text-white/40';
+  if (seconds === null || seconds === undefined) return 'text-white/50';
   if (seconds <= goodLimit) return 'text-emerald-400';
   if (seconds <= warnLimit) return 'text-amber-300';
   return 'text-rose-400';
@@ -130,6 +130,7 @@ function timeToHalfHours(timeStr, fallback = 16) {
   const h = Number(hStr);
   const m = Number(mStr);
   if (Number.isNaN(h) || Number.isNaN(m)) return fallback;
+  if (h === 23 && m >= 59) return 48;
   return Math.max(0, Math.min(48, h * 2 + (m >= 30 ? 1 : 0)));
 }
 
@@ -177,8 +178,9 @@ export default function OwnerAdminPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState(null);
 
-  // Форма логина
-  const [demoAuthEnabled, setDemoAuthEnabled] = useState(true);
+  // Форма логина (по умолчанию false — при сбое запроса не показываем демо-кнопку)
+  const [demoAuthEnabled, setDemoAuthEnabled] = useState(false);
+  const [authConfigLoaded, setAuthConfigLoaded] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -207,6 +209,10 @@ export default function OwnerAdminPage() {
   const [products, setProducts] = useState([]);
   const [banners, setBanners] = useState([]);
   const [cafeSettings, setCafeSettings] = useState(null);
+  const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState(null);
+  const [tableCountInput, setTableCountInput] = useState('10');
+  const [tgTokenInput, setTgTokenInput] = useState('');
+  const [clearTgToken, setClearTgToken] = useState(false);
 
   const [toast, setToast] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
@@ -217,6 +223,14 @@ export default function OwnerAdminPage() {
   const [menuDropdownPos, setMenuDropdownPos] = useState({ top: 0, left: 0 });
   const menuBtnRef = React.useRef(null);
   const menuPopupRef = React.useRef(null);
+  const modFormRef = React.useRef(null);
+  const catFormRef = React.useRef(null);
+  const subFormRef = React.useRef(null);
+  const bannerFormRef = React.useRef(null);
+
+  const scrollToForm = (ref) => {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   useEffect(() => {
     if (!menuDropdownOpen) return undefined;
@@ -227,13 +241,18 @@ export default function OwnerAdminPage() {
       setMenuDropdownOpen(false);
     };
     const handleClose = () => setMenuDropdownOpen(false);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setMenuDropdownOpen(false);
+    };
     window.addEventListener('pointerdown', handleOutside);
     window.addEventListener('resize', handleClose);
     window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('keydown', handleKey);
     return () => {
       window.removeEventListener('pointerdown', handleOutside);
       window.removeEventListener('resize', handleClose);
       window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('keydown', handleKey);
     };
   }, [menuDropdownOpen]);
 
@@ -320,36 +339,51 @@ export default function OwnerAdminPage() {
   };
 
   const loadAll = useCallback(async () => {
-    try {
-      const [st, cats, subs, mods, prods, bans, sets] = await Promise.all([
-        ownerApi.getStats(statsQueryRef.current),
-        ownerApi.listCategories(),
-        ownerApi.listSubCategories(),
-        ownerApi.listModifiers(),
-        ownerApi.listProducts(),
-        ownerApi.listBanners(),
-        ownerApi.getSettings(),
-      ]);
-      setStats(st);
-      setCategories(cats);
-      setSubcategories(subs);
-      setModifiers(mods);
-      setProducts(prods);
-      setBanners(bans);
-      setCafeSettings(sets);
-      if (sets?.accent_color) applyAccentTheme(sets.accent_color);
+    const results = await Promise.allSettled([
+      ownerApi.getStats(statsQueryRef.current),
+      ownerApi.listCategories(),
+      ownerApi.listSubCategories(),
+      ownerApi.listModifiers(),
+      ownerApi.listProducts(),
+      ownerApi.listBanners(),
+      ownerApi.getSettings(),
+    ]);
+
+    const rejected = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+    const authErr = rejected.find((err) => err?.status === 401 || err?.status === 403);
+    if (authErr) {
+      setOwnerToken('');
+      setUser(null);
+      return;
+    }
+
+    const [stRes, catsRes, subsRes, modsRes, prodsRes, bansRes, setsRes] = results;
+    if (stRes.status === 'fulfilled') setStats(stRes.value);
+    if (catsRes.status === 'fulfilled') {
+      setCategories(catsRes.value);
       setSubForm((prev) => ({
         ...prev,
-        category: prev.category || (cats[0]?.id ? String(cats[0].id) : ''),
+        category: prev.category || (catsRes.value[0]?.id ? String(catsRes.value[0].id) : ''),
       }));
+    }
+    if (subsRes.status === 'fulfilled') setSubcategories(subsRes.value);
+    if (modsRes.status === 'fulfilled') setModifiers(modsRes.value);
+    if (prodsRes.status === 'fulfilled') setProducts(prodsRes.value);
+    if (bansRes.status === 'fulfilled') setBanners(bansRes.value);
+    if (setsRes.status === 'fulfilled') {
+      const sets = setsRes.value;
+      setCafeSettings(sets);
+      setSavedSettingsSnapshot(sets);
+      setTableCountInput(String(sets?.table_count ?? 10));
+      if (sets?.accent_color) applyAccentTheme(sets.accent_color);
+    }
+
+    if (rejected.length > 0) {
+      setErrorBanner(
+        rejected[0]?.message || 'Часть данных админки не загрузилась. Попробуй обновить.'
+      );
+    } else {
       setErrorBanner('');
-    } catch (err) {
-      if (err.status === 401 || err.status === 403) {
-        setOwnerToken('');
-        setUser(null);
-      } else {
-        setErrorBanner(err.message || 'Не удалось загрузить данные админки.');
-      }
     }
   }, []);
 
@@ -362,7 +396,8 @@ export default function OwnerAdminPage() {
           setDemoAuthEnabled(cfg.demo_auth_enabled);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAuthConfigLoaded(true));
 
     const token = getOwnerToken();
     if (!token) {
@@ -384,6 +419,76 @@ export default function OwnerAdminPage() {
   useEffect(() => {
     if (user) loadAll();
   }, [user, loadAll]);
+
+  const parsedTableCount = useMemo(() => {
+    const num = Number(tableCountInput);
+    if (!Number.isFinite(num) || tableCountInput.trim() === '') return null;
+    return Math.max(1, Math.min(100, Math.round(num)));
+  }, [tableCountInput]);
+
+  const isSettingsDirty = useMemo(() => {
+    if (!cafeSettings || !savedSettingsSnapshot) return false;
+    if (tgTokenInput.trim() || clearTgToken) return true;
+    if (
+      parsedTableCount !== null &&
+      parsedTableCount !== Number(savedSettingsSnapshot.table_count ?? 10)
+    ) {
+      return true;
+    }
+    const keys = [
+      'name',
+      'address',
+      'open_time',
+      'close_time',
+      'is_open',
+      'accent_color',
+      'yandex_maps_url',
+      'dgis_url',
+      'telegram_url',
+      'instagram_url',
+      'vk_url',
+      'website_url',
+      'review_url',
+      'review_text',
+      'telegram_notifications_enabled',
+      'telegram_chat_id',
+    ];
+    for (const k of keys) {
+      if ((cafeSettings[k] ?? '') !== (savedSettingsSnapshot[k] ?? '')) return true;
+    }
+    const curDays = (cafeSettings.work_days || WEEKDAYS).join(',');
+    const savedDays = (savedSettingsSnapshot.work_days || WEEKDAYS).join(',');
+    return curDays !== savedDays;
+  }, [cafeSettings, savedSettingsSnapshot, tgTokenInput, clearTgToken, parsedTableCount]);
+
+  const isDirtyTableCount = useMemo(() => {
+    if (!savedSettingsSnapshot) return false;
+    if (parsedTableCount === null) return false;
+    return parsedTableCount !== Number(savedSettingsSnapshot.table_count ?? 10);
+  }, [parsedTableCount, savedSettingsSnapshot]);
+
+  // Предупреждение о несохранённых правках при закрытии вкладки
+  useEffect(() => {
+    if (!isSettingsDirty) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isSettingsDirty]);
+
+  const handleResetSettings = () => {
+    if (!savedSettingsSnapshot) return;
+    setCafeSettings(savedSettingsSnapshot);
+    setTableCountInput(String(savedSettingsSnapshot.table_count ?? 10));
+    setTgTokenInput('');
+    setClearTgToken(false);
+    setTelegramTestStatus(null);
+    if (savedSettingsSnapshot.accent_color) {
+      applyAccentTheme(savedSettingsSnapshot.accent_color);
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -411,6 +516,18 @@ export default function OwnerAdminPage() {
     }
     setOwnerToken('');
     setUser(null);
+    setStats(null);
+    setCategories([]);
+    setSubcategories([]);
+    setModifiers([]);
+    setProducts([]);
+    setBanners([]);
+    setCafeSettings(null);
+    setSavedSettingsSnapshot(null);
+    setTgTokenInput('');
+    setClearTgToken(false);
+    setTelegramTestStatus(null);
+    setErrorBanner('');
   };
 
   // --- CRUD Позиции ---
@@ -441,16 +558,24 @@ export default function OwnerAdminPage() {
   };
 
   const handleToggleProductStock = async (prod) => {
-    await ownerApi.updateProduct(prod.id, { in_stock: !prod.in_stock });
-    await loadAll();
-    notify(!prod.in_stock ? 'Возвращено в наличие' : 'Отправлено в стоп-лист');
+    try {
+      await ownerApi.updateProduct(prod.id, { in_stock: !prod.in_stock });
+      await loadAll();
+      notify(!prod.in_stock ? 'Возвращено в наличие' : 'Отправлено в стоп-лист');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось изменить наличие позиции.');
+    }
   };
 
   const handleDeleteProduct = async (prod) => {
     if (!window.confirm(`Удалить позицию «${prod.name}»?`)) return;
-    await ownerApi.deleteProduct(prod.id);
-    await loadAll();
-    notify('Позиция удалена');
+    try {
+      await ownerApi.deleteProduct(prod.id);
+      await loadAll();
+      notify('Позиция удалена');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось удалить позицию.');
+    }
   };
 
   // --- CRUD Модификаторы ---
@@ -491,9 +616,13 @@ export default function OwnerAdminPage() {
 
   const handleDeleteModifier = async (mod) => {
     if (!window.confirm(`Удалить модификатор «${mod.name}»?`)) return;
-    await ownerApi.deleteModifier(mod.id);
-    await loadAll();
-    notify('Модификатор удалён');
+    try {
+      await ownerApi.deleteModifier(mod.id);
+      await loadAll();
+      notify('Модификатор удалён');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось удалить модификатор.');
+    }
   };
 
   // --- CRUD Категории / Подкатегории ---
@@ -527,9 +656,13 @@ export default function OwnerAdminPage() {
       )
     )
       return;
-    await ownerApi.deleteCategory(cat.id);
-    await loadAll();
-    notify('Категория удалена');
+    try {
+      await ownerApi.deleteCategory(cat.id);
+      await loadAll();
+      notify('Категория удалена');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось удалить категорию.');
+    }
   };
 
   const handleSaveSubCategory = async (e) => {
@@ -564,9 +697,13 @@ export default function OwnerAdminPage() {
 
   const handleDeleteSubCategory = async (sub) => {
     if (!window.confirm(`Удалить подкатегорию «${sub.name}» и все её позиции?`)) return;
-    await ownerApi.deleteSubCategory(sub.id);
-    await loadAll();
-    notify('Подкатегория удалена');
+    try {
+      await ownerApi.deleteSubCategory(sub.id);
+      await loadAll();
+      notify('Подкатегория удалена');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось удалить подкатегорию.');
+    }
   };
 
   // --- Настройки и Баннеры ---
@@ -585,10 +722,11 @@ export default function OwnerAdminPage() {
     e.preventDefault();
     if (!cafeSettings) return;
     try {
+      const safeTableCount = parsedTableCount ?? 10;
       const payload = {
         name: cafeSettings.name,
         address: cafeSettings.address,
-        table_count: Math.max(1, Math.min(100, Number(cafeSettings.table_count) || 10)),
+        table_count: safeTableCount,
         work_days: Array.isArray(cafeSettings.work_days) ? cafeSettings.work_days : WEEKDAYS,
         open_time: cafeSettings.open_time || '08:00',
         close_time: cafeSettings.close_time || '22:00',
@@ -603,15 +741,25 @@ export default function OwnerAdminPage() {
         review_url: (cafeSettings.review_url || '').trim(),
         review_text: (cafeSettings.review_text || '').trim(),
         telegram_notifications_enabled: Boolean(cafeSettings.telegram_notifications_enabled),
-        telegram_bot_token: (cafeSettings.telegram_bot_token || '').trim(),
         telegram_chat_id: (cafeSettings.telegram_chat_id || '').trim(),
       };
+      // Токен write_only: шлём только если пользователь ввёл новый или явно нажал «Очистить»
+      if (clearTgToken) {
+        payload.clear_telegram_bot_token = true;
+      } else if (tgTokenInput.trim()) {
+        payload.telegram_bot_token = tgTokenInput.trim();
+      }
       const updated = await ownerApi.updateSettings(payload);
       setCafeSettings(updated);
+      setSavedSettingsSnapshot(updated);
+      setTableCountInput(String(updated.table_count ?? safeTableCount));
+      setTgTokenInput('');
+      setClearTgToken(false);
       applyAccentTheme(updated.accent_color);
+      setErrorBanner('');
       notify('Настройки сохранены');
     } catch (err) {
-      setErrorBanner(err.message);
+      setErrorBanner(err.message || 'Не удалось сохранить настройки.');
     }
   };
 
@@ -621,7 +769,7 @@ export default function OwnerAdminPage() {
     setTelegramTestStatus(null);
     try {
       await ownerApi.testTelegram(
-        (cafeSettings.telegram_bot_token || '').trim(),
+        tgTokenInput.trim(),
         (cafeSettings.telegram_chat_id || '').trim()
       );
       setTelegramTestStatus({
@@ -678,9 +826,13 @@ export default function OwnerAdminPage() {
 
   const handleDeleteBanner = async (b) => {
     if (!window.confirm(`Удалить баннер «${b.title}»?`)) return;
-    await ownerApi.deleteBanner(b.id);
-    await loadAll();
-    notify('Баннер удалён');
+    try {
+      await ownerApi.deleteBanner(b.id);
+      await loadAll();
+      notify('Баннер удалён');
+    } catch (err) {
+      setErrorBanner(err.message || 'Не удалось удалить баннер.');
+    }
   };
 
   if (!authChecked) {
@@ -727,11 +879,11 @@ export default function OwnerAdminPage() {
                 placeholder={
                   demoAuthEnabled ? 'Тут будет вводиться логин' : 'admin'
                 }
-                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white placeholder:text-white/35 focus:border-accent focus:outline-none disabled:opacity-60"
+                className="h-11 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3.5 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none disabled:opacity-60 sm:text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] text-white/55">Пароль</label>
+              <label className="mb-1 block text-[12px] text-white/60">Пароль</label>
               <input
                 type="password"
                 autoComplete="current-password"
@@ -741,23 +893,29 @@ export default function OwnerAdminPage() {
                 placeholder={
                   demoAuthEnabled ? 'Тут будет вводиться пароль' : '••••••••'
                 }
-                className="h-11 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3.5 text-[14px] text-white placeholder:text-white/35 focus:border-accent focus:outline-none disabled:opacity-60"
+                className="h-11 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3.5 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none disabled:opacity-60 sm:text-sm"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            disabled={loggingIn}
-            className="mt-5 flex w-full items-center justify-center rounded-full bg-accent py-3 text-[14.5px] font-bold text-white shadow-[0_8px_24px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-50"
+            disabled={loggingIn || !authConfigLoaded}
+            className="mt-5 flex w-full items-center justify-center rounded-full bg-accent py-3 text-[14.5px] font-bold text-accent-fg shadow-[0_8px_24px_var(--accent-glow)] hover:bg-accent-hover disabled:opacity-50"
           >
-            {loggingIn ? 'Входим...' : demoAuthEnabled ? 'Войти (демо-режим)' : 'Войти'}
+            {!authConfigLoaded
+              ? 'Загрузка...'
+              : loggingIn
+              ? 'Входим...'
+              : demoAuthEnabled
+              ? 'Войти (демо-режим)'
+              : 'Войти'}
           </button>
 
           {demoAuthEnabled && (
-            <p className="mt-3.5 text-center text-[11.5px] leading-snug text-white/40">
+            <p className="mt-3.5 text-center text-[11.5px] leading-snug text-white/55">
               Демо-режим: вход открыт без логина и пароля. Перед запуском на реальную точку
-              выключим флагом <code className="text-white/60">OWNER_DEMO_AUTH=0</code>.
+              выключим флагом <code className="text-white/75">OWNER_DEMO_AUTH=0</code>.
             </p>
           )}
 
@@ -794,13 +952,13 @@ export default function OwnerAdminPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/staff"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#161618] px-3.5 py-2 text-[12.5px] font-semibold text-white/85 hover:text-white"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#161618] px-3.5 text-[12.5px] font-semibold text-white/85 hover:text-white"
             >
               Бариста
             </Link>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#161618] px-3.5 py-2 text-[12.5px] font-semibold text-white/85 hover:text-white"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#161618] px-3.5 text-[12.5px] font-semibold text-white/85 hover:text-white"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Витрина
@@ -809,7 +967,8 @@ export default function OwnerAdminPage() {
               type="button"
               onClick={handleLogout}
               title="Выйти"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-[#161618] text-white/60 hover:border-rose-500/40 hover:text-rose-300"
+              aria-label="Выйти из админки"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-[#161618] text-white/65 hover:border-rose-500/40 hover:text-rose-300"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -855,14 +1014,20 @@ export default function OwnerAdminPage() {
                   setMenuDropdownOpen(false);
                   setActiveTab(tab.key);
                 }}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-bold transition ${
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-bold transition ${
                   active
                     ? 'bg-white text-[#0A0A0A]'
-                    : 'text-white/60 hover:bg-white/[0.06] hover:text-white'
+                    : 'text-white/65 hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4" />
                 {tab.label}
+                {tab.key === 'settings' && isSettingsDirty && (
+                  <span
+                    className="h-2 w-2 rounded-full bg-amber-400"
+                    title="Есть несохранённые изменения"
+                  />
+                )}
               </button>
             );
           })}
@@ -894,7 +1059,7 @@ export default function OwnerAdminPage() {
                 >
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                      isSelected ? 'bg-accent text-white' : 'bg-white/[0.06] text-white/65'
+                      isSelected ? 'bg-accent text-accent-fg' : 'bg-white/[0.06] text-white/65'
                     }`}
                   >
                     <SubIcon className="h-4 w-4" />
@@ -918,12 +1083,27 @@ export default function OwnerAdminPage() {
         )}
 
         {/* 1. ОБЗОР */}
+        {activeTab === 'overview' && !stats && (
+          <div className="space-y-3.5">
+            <div className="h-14 animate-pulse rounded-[18px] bg-[#161618]" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-28 animate-pulse rounded-[18px] bg-[#161618]" />
+              ))}
+            </div>
+            <div className="grid gap-3.5 lg:grid-cols-2">
+              <div className="h-56 animate-pulse rounded-[20px] bg-[#161618]" />
+              <div className="h-56 animate-pulse rounded-[20px] bg-[#161618]" />
+            </div>
+          </div>
+        )}
+
         {activeTab === 'overview' && stats && (
           <div className="space-y-3.5">
             {/* Панель: Период статистики (фиксированная высота, без дёргания) */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[18px] border border-white/[0.08] bg-[#161618] px-3.5 py-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/55">
                   Период статистики
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -956,8 +1136,8 @@ export default function OwnerAdminPage() {
                         }}
                         className={`rounded-full px-3 py-1 text-[12px] font-bold transition ${
                           active
-                            ? 'bg-accent text-white shadow-[0_3px_12px_var(--accent-glow)]'
-                            : 'bg-[#0E0E10] text-white/60 hover:text-white'
+                            ? 'bg-accent text-accent-fg shadow-[0_3px_12px_var(--accent-glow)]'
+                            : 'bg-[#0E0E10] text-white/65 hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -983,9 +1163,9 @@ export default function OwnerAdminPage() {
                     setStatsDateFrom(val);
                     loadStats({ period: 'custom', dateFrom: val, dateTo: statsDateTo });
                   }}
-                  className="h-8 rounded-xl border border-white/12 bg-[#0E0E10] px-2.5 text-[12px] text-white [color-scheme:dark] focus:border-accent focus:outline-none"
+                  className="h-9 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-2.5 text-[12.5px] text-white [color-scheme:dark] focus:border-accent focus:outline-none"
                 />
-                <span className="text-white/40">—</span>
+                <span className="text-white/50">—</span>
                 <input
                   type="datetime-local"
                   value={statsDateTo}
@@ -996,53 +1176,53 @@ export default function OwnerAdminPage() {
                     setStatsDateTo(val);
                     loadStats({ period: 'custom', dateFrom: statsDateFrom, dateTo: val });
                   }}
-                  className="h-8 rounded-xl border border-white/12 bg-[#0E0E10] px-2.5 text-[12px] text-white [color-scheme:dark] focus:border-accent focus:outline-none"
+                  className="h-9 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-2.5 text-[12.5px] text-white [color-scheme:dark] focus:border-accent focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Верхние KPI: Выручка / Средний чек / Заказов за период / Активных */}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5">
-                <div className="text-[11.5px] text-white/45">
+              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5 tabular-nums">
+                <div className="text-[11.5px] text-white/55">
                   Выручка · {PERIOD_OPTIONS.find((p) => p.key === statsPeriod)?.label}
                 </div>
                 <div className="mt-1 text-[26px] font-extrabold leading-tight text-white">
                   {formatPrice(stats.revenue)}
                 </div>
-                <div className="mt-1 text-[11.5px] text-white/40">
+                <div className="mt-1 text-[11.5px] text-white/50">
                   За всё время: {formatPrice(stats.total_revenue)}
                 </div>
               </div>
 
-              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5">
-                <div className="text-[11.5px] text-white/45">Средний чек</div>
+              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5 tabular-nums">
+                <div className="text-[11.5px] text-white/55">Средний чек</div>
                 <div className="mt-1 text-[26px] font-extrabold leading-tight text-white">
                   {formatPrice(stats.avg_check)}
                 </div>
-                <div className="mt-1 text-[11.5px] text-white/40">
+                <div className="mt-1 text-[11.5px] text-white/50">
                   За период: {PERIOD_OPTIONS.find((p) => p.key === statsPeriod)?.label}
                 </div>
               </div>
 
-              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5">
-                <div className="text-[11.5px] text-white/45">Заказов за период</div>
+              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5 tabular-nums">
+                <div className="text-[11.5px] text-white/55">Заказов за период</div>
                 <div className="mt-1 text-[26px] font-extrabold leading-tight text-white">
                   {stats.orders_count}
                 </div>
-                <div className="mt-1 text-[11.5px] text-white/55">
+                <div className="mt-1 text-[11.5px] text-white/60">
                   На вынос: <strong className="text-white">{stats.takeaway_orders_count ?? 0}</strong>
                   {' · '}
                   За столом: <strong className="text-white">{stats.dine_in_orders_count ?? 0}</strong>
                 </div>
               </div>
 
-              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5">
-                <div className="text-[11.5px] text-white/45">Активных заказов</div>
+              <div className="rounded-[18px] border border-white/[0.08] bg-[#161618] px-4 py-3.5 tabular-nums">
+                <div className="text-[11.5px] text-white/55">Активных заказов</div>
                 <div className="mt-1 text-[26px] font-extrabold leading-tight text-accent-soft">
                   {stats.active_orders_count}
                 </div>
-                <div className="mt-1 text-[11.5px] text-white/50">
+                <div className="mt-1 text-[11.5px] text-white/55">
                   Нов.: <strong className="text-white">{stats.active_new_count ?? 0}</strong>
                   {' · '}
                   В раб.: <strong className="text-amber-300">{stats.active_preparing_count ?? 0}</strong>
@@ -1114,7 +1294,7 @@ export default function OwnerAdminPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-white/40">Пока недостаточно заказов для топа.</p>
+                  <p className="text-[13px] text-white/55">Пока недостаточно заказов для топа.</p>
                 )}
               </div>
 
@@ -1126,7 +1306,7 @@ export default function OwnerAdminPage() {
                     </span>
                     <h2 className="text-[15px] font-bold text-white">Скорость обслуживания</h2>
                   </div>
-                  <span className="text-[11px] text-white/40">среднее время</span>
+                  <span className="text-[11px] text-white/50">среднее время</span>
                 </div>
 
                 <div className="space-y-2">
@@ -1135,7 +1315,7 @@ export default function OwnerAdminPage() {
                       <div className="text-[13px] font-semibold text-white">
                         До начала готовки
                       </div>
-                      <div className="text-[11px] text-white/40">
+                      <div className="text-[11px] text-white/50">
                         {stats.preparing_sample_count > 0
                           ? `принят → в работе · по ${stats.preparing_sample_count} зак.`
                           : 'появится после перевода заказа в работу'}
@@ -1157,7 +1337,7 @@ export default function OwnerAdminPage() {
                       <div className="text-[13px] font-semibold text-white">
                         Время приготовления
                       </div>
-                      <div className="text-[11px] text-white/40">
+                      <div className="text-[11px] text-white/50">
                         {stats.cooking_sample_count > 0
                           ? `в работе → готов · по ${stats.cooking_sample_count} зак.`
                           : 'появится после отметки «Готово»'}
@@ -1179,7 +1359,7 @@ export default function OwnerAdminPage() {
                       <div className="text-[13px] font-semibold text-white">
                         До выдачи гостю
                       </div>
-                      <div className="text-[11px] text-white/40">
+                      <div className="text-[11px] text-white/50">
                         {stats.completed_sample_count > 0
                           ? `принят → выдан · по ${stats.completed_sample_count} зак.`
                           : 'появится после выдачи заказа'}
@@ -1207,19 +1387,20 @@ export default function OwnerAdminPage() {
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-1 flex-wrap items-center gap-2.5">
                 <div className="relative w-full max-w-[340px]">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
                   <input
-                    type="text"
+                    type="search"
                     value={prodSearch}
                     onChange={(e) => setProdSearch(e.target.value)}
                     placeholder="Поиск по названию..."
-                    className="h-10 w-full rounded-full border border-white/12 bg-[#161618] pl-10 pr-4 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                    className="h-10 w-full rounded-full border border-white/[0.12] bg-[#161618] pl-10 pr-4 text-base text-white placeholder:text-white/50 focus:border-accent focus:outline-none sm:text-sm"
                   />
                 </div>
                 <select
                   value={prodCategoryFilter}
                   onChange={(e) => setProdCategoryFilter(e.target.value)}
-                  className="h-10 rounded-full border border-white/12 bg-[#161618] px-4 text-[13px] text-white focus:border-accent focus:outline-none"
+                  aria-label="Фильтр по категории"
+                  className="h-10 rounded-full border border-white/[0.12] bg-[#161618] px-4 text-[13px] text-white focus:border-accent focus:outline-none"
                 >
                   <option value="all">Все категории ({products.length})</option>
                   {categories.map((c) => (
@@ -1236,12 +1417,20 @@ export default function OwnerAdminPage() {
                   setEditingProduct(null);
                   setProductModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-[13.5px] font-bold text-white shadow-[0_6px_20px_var(--accent-glow)] hover:bg-accent-hover"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-[13.5px] font-bold text-accent-fg shadow-[0_6px_20px_var(--accent-glow)] hover:bg-accent-hover"
               >
                 <Plus className="h-4 w-4" />
                 Новая позиция
               </button>
             </div>
+
+            {filteredProducts.length === 0 ? (
+              <div className="flex h-48 flex-col items-center justify-center rounded-[22px] border border-dashed border-white/10 bg-[#161618]/40 text-center text-white/55">
+                <Search className="mb-2 h-8 w-8 opacity-50" />
+                <p className="text-[14px]">Позиции не найдены — попробуй сбросить поиск или фильтр</p>
+              </div>
+            ) : (
+              <>
 
             {/* Мобильные карточки позиций (чтобы с телефона удобно редактировать в 1 тап) */}
             <div className="space-y-3 md:hidden">
@@ -1276,7 +1465,7 @@ export default function OwnerAdminPage() {
                       <div className="mt-0.5 text-[12px] text-white/50">
                         {p.category_name} → {p.subcategory_name}
                       </div>
-                      <div className="mt-1 text-[11.5px] text-white/40">
+                      <div className="mt-1 text-[11.5px] tabular-nums text-white/50">
                         {p.calories} ккал · {p.caffeine_mg} мг коф.
                       </div>
                     </div>
@@ -1301,7 +1490,7 @@ export default function OwnerAdminPage() {
                         setEditingProduct(p);
                         setProductModalOpen(true);
                       }}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-3 py-2 text-[13px] font-bold text-white active:scale-[0.98]"
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-3 text-[13px] font-bold text-accent-fg active:scale-[0.98]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Изменить
@@ -1311,7 +1500,7 @@ export default function OwnerAdminPage() {
                       type="button"
                       aria-label={`Удалить ${p.name}`}
                       onClick={() => handleDeleteProduct(p)}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0E0E10] text-white/50 hover:text-rose-300 active:scale-95"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0E0E10] text-white/55 hover:text-rose-300 active:scale-95"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1398,18 +1587,20 @@ export default function OwnerAdminPage() {
                         <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
+                            aria-label={`Редактировать ${p.name}`}
                             onClick={() => {
                               setEditingProduct(p);
                               setProductModalOpen(true);
                             }}
-                            className="rounded-xl border border-white/10 bg-[#0E0E10] p-2 text-white/75 hover:border-accent/50 hover:text-white"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#0E0E10] text-white/75 hover:border-accent/50 hover:text-white"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
+                            aria-label={`Удалить ${p.name}`}
                             onClick={() => handleDeleteProduct(p)}
-                            className="rounded-xl border border-white/10 bg-[#0E0E10] p-2 text-white/45 hover:border-rose-500/40 hover:text-rose-300"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#0E0E10] text-white/55 hover:border-rose-500/40 hover:text-rose-300"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1420,6 +1611,8 @@ export default function OwnerAdminPage() {
                 </tbody>
               </table>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1427,52 +1620,54 @@ export default function OwnerAdminPage() {
         {activeTab === 'modifiers' && (
           <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
             <form
+              ref={modFormRef}
               onSubmit={handleSaveModifier}
-              className="h-fit rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
+              className="h-fit scroll-mt-28 rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
             >
               <h2 className="mb-4 text-[17px] font-extrabold text-white">
                 {modForm.id ? 'Редактировать модификатор' : 'Новый модификатор'}
               </h2>
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-[12px] text-white/55">Название</label>
+                  <label className="mb-1 block text-[12px] text-white/60">Название</label>
                   <input
                     type="text"
                     required
                     value={modForm.name}
                     onChange={(e) => setModForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="Напр. Миндальное молоко"
-                    className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-[12px] text-white/55">Доплата, ₽</label>
+                    <label className="mb-1 block text-[12px] text-white/60">Доплата, ₽</label>
                     <input
                       type="number"
+                      min="0"
                       value={modForm.price_delta}
                       onChange={(e) => setModForm((f) => ({ ...f, price_delta: e.target.value }))}
-                      className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[12px] text-white/55">Калории, ккал</label>
+                    <label className="mb-1 block text-[12px] text-white/60">Калории, ккал</label>
                     <input
                       type="number"
                       value={modForm.calories_delta}
                       onChange={(e) =>
                         setModForm((f) => ({ ...f, calories_delta: e.target.value }))
                       }
-                      className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[12px] text-white/55">Иконка</label>
+                  <label className="mb-1 block text-[12px] text-white/60">Иконка</label>
                   <select
                     value={modForm.icon_type}
                     onChange={(e) => setModForm((f) => ({ ...f, icon_type: e.target.value }))}
-                    className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
                   >
                     {ICON_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1494,7 +1689,7 @@ export default function OwnerAdminPage() {
               <div className="mt-4 flex gap-2">
                 <button
                   type="submit"
-                  className="flex-1 rounded-full bg-accent py-2.5 text-[13.5px] font-bold text-white hover:bg-accent-hover"
+                  className="flex-1 rounded-full bg-accent py-2.5 text-[13.5px] font-bold text-accent-fg hover:bg-accent-hover"
                 >
                   {modForm.id ? 'Сохранить' : 'Добавить'}
                 </button>
@@ -1522,7 +1717,7 @@ export default function OwnerAdminPage() {
                 >
                   <div>
                     <div className="text-[15px] font-bold text-white">{m.name}</div>
-                    <div className="mt-1 text-[12.5px] text-white/55">
+                    <div className="mt-1 text-[12.5px] tabular-nums text-white/60">
                       +{formatPrice(m.price_delta)} · +{m.calories_delta} ккал ·{' '}
                       <span className={m.is_available ? 'text-emerald-400' : 'text-rose-300'}>
                         {m.is_available ? 'доступен' : 'выкл'}
@@ -1532,7 +1727,8 @@ export default function OwnerAdminPage() {
                   <div className="flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
+                      aria-label={`Редактировать ${m.name}`}
+                      onClick={() => {
                         setModForm({
                           id: m.id,
                           name: m.name,
@@ -1540,16 +1736,18 @@ export default function OwnerAdminPage() {
                           calories_delta: m.calories_delta,
                           icon_type: m.icon_type,
                           is_available: m.is_available,
-                        })
-                      }
-                      className="rounded-xl border border-white/10 bg-[#0E0E10] p-2 text-white/75 hover:text-white"
+                        });
+                        scrollToForm(modFormRef);
+                      }}
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#0E0E10] text-white/75 hover:text-white"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
+                      aria-label={`Удалить ${m.name}`}
                       onClick={() => handleDeleteModifier(m)}
-                      className="rounded-xl border border-white/10 bg-[#0E0E10] p-2 text-white/45 hover:text-rose-300"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#0E0E10] text-white/55 hover:text-rose-300"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1566,8 +1764,9 @@ export default function OwnerAdminPage() {
             {/* Категории */}
             <div className="space-y-4">
               <form
+                ref={catFormRef}
                 onSubmit={handleSaveCategory}
-                className="rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
+                className="scroll-mt-28 rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
               >
                 <h2 className="mb-3 text-[16px] font-extrabold text-white">
                   {catForm.id ? 'Редактировать категорию' : 'Новая категория'}
@@ -1579,27 +1778,27 @@ export default function OwnerAdminPage() {
                     value={catForm.name}
                     onChange={(e) => setCatForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="Название"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                   />
                   <input
                     type="text"
                     value={catForm.slug}
                     onChange={(e) => setCatForm((f) => ({ ...f, slug: e.target.value }))}
                     placeholder="slug (авто)"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                   />
                   <input
                     type="number"
                     value={catForm.order}
                     onChange={(e) => setCatForm((f) => ({ ...f, order: e.target.value }))}
                     placeholder="#"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                   />
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button
                     type="submit"
-                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-white"
+                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-accent-fg hover:bg-accent-hover"
                   >
                     {catForm.id ? 'Сохранить' : 'Добавить'}
                   </button>
@@ -1607,7 +1806,7 @@ export default function OwnerAdminPage() {
                     <button
                       type="button"
                       onClick={() => setCatForm({ id: null, name: '', slug: '', order: 0 })}
-                      className="rounded-full border border-white/15 px-4 py-2 text-[12.5px] text-white/70"
+                      className="rounded-full border border-white/15 px-4 py-2 text-[12.5px] text-white/75"
                     >
                       Отмена
                     </button>
@@ -1623,26 +1822,29 @@ export default function OwnerAdminPage() {
                   >
                     <div>
                       <div className="font-bold text-white">
-                        {c.order}. {c.name}
+                        <span className="tabular-nums">{c.order}.</span> {c.name}
                       </div>
-                      <div className="text-[11.5px] text-white/40">
+                      <div className="text-[11.5px] text-white/50">
                         slug: {c.slug} · подкат.: {c.subcategories_count}
                       </div>
                     </div>
                     <div className="flex gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setCatForm({ id: c.id, name: c.name, slug: c.slug, order: c.order })
-                        }
-                        className="rounded-xl bg-[#0E0E10] p-2 text-white/70 hover:text-white"
+                        aria-label={`Редактировать категорию ${c.name}`}
+                        onClick={() => {
+                          setCatForm({ id: c.id, name: c.name, slug: c.slug, order: c.order });
+                          scrollToForm(catFormRef);
+                        }}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E0E10] text-white/70 hover:text-white"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Удалить категорию ${c.name}`}
                         onClick={() => handleDeleteCategory(c)}
-                        className="rounded-xl bg-[#0E0E10] p-2 text-white/45 hover:text-rose-300"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E0E10] text-white/55 hover:text-rose-300"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1655,8 +1857,9 @@ export default function OwnerAdminPage() {
             {/* Подкатегории */}
             <div className="space-y-4">
               <form
+                ref={subFormRef}
                 onSubmit={handleSaveSubCategory}
-                className="rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
+                className="scroll-mt-28 rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
               >
                 <h2 className="mb-3 text-[16px] font-extrabold text-white">
                   {subForm.id ? 'Редактировать подкатегорию' : 'Новая подкатегория'}
@@ -1665,7 +1868,7 @@ export default function OwnerAdminPage() {
                   <select
                     value={subForm.category}
                     onChange={(e) => setSubForm((f) => ({ ...f, category: e.target.value }))}
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none"
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={String(c.id)}>
@@ -1679,27 +1882,27 @@ export default function OwnerAdminPage() {
                     value={subForm.name}
                     onChange={(e) => setSubForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="Название подкатегории"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                   />
                   <input
                     type="text"
                     value={subForm.slug}
                     onChange={(e) => setSubForm((f) => ({ ...f, slug: e.target.value }))}
                     placeholder="slug (авто)"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                   />
                   <input
                     type="number"
                     value={subForm.order}
                     onChange={(e) => setSubForm((f) => ({ ...f, order: e.target.value }))}
                     placeholder="Порядок"
-                    className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white"
+                    className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                   />
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button
                     type="submit"
-                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-white"
+                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-accent-fg hover:bg-accent-hover"
                   >
                     {subForm.id ? 'Сохранить' : 'Добавить'}
                   </button>
@@ -1715,7 +1918,7 @@ export default function OwnerAdminPage() {
                           order: 0,
                         })
                       }
-                      className="rounded-full border border-white/15 px-4 py-2 text-[12.5px] text-white/70"
+                      className="rounded-full border border-white/15 px-4 py-2 text-[12.5px] text-white/75"
                     >
                       Отмена
                     </button>
@@ -1733,30 +1936,33 @@ export default function OwnerAdminPage() {
                       <div className="font-bold text-white">
                         {s.category_name} → {s.name}
                       </div>
-                      <div className="text-[11.5px] text-white/40">
+                      <div className="text-[11.5px] text-white/50">
                         slug: {s.slug} · позиций: {s.products_count}
                       </div>
                     </div>
                     <div className="flex gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
+                        aria-label={`Редактировать подкатегорию ${s.name}`}
+                        onClick={() => {
                           setSubForm({
                             id: s.id,
                             category: String(s.category),
                             name: s.name,
                             slug: s.slug,
                             order: s.order,
-                          })
-                        }
-                        className="rounded-xl bg-[#0E0E10] p-2 text-white/70 hover:text-white"
+                          });
+                          scrollToForm(subFormRef);
+                        }}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E0E10] text-white/70 hover:text-white"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Удалить подкатегорию ${s.name}`}
                         onClick={() => handleDeleteSubCategory(s)}
-                        className="rounded-xl bg-[#0E0E10] p-2 text-white/45 hover:text-rose-300"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E0E10] text-white/55 hover:text-rose-300"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1772,8 +1978,9 @@ export default function OwnerAdminPage() {
         {activeTab === 'banners' && (
           <div className="space-y-4">
             <form
+              ref={bannerFormRef}
               onSubmit={handleSaveBanner}
-              className="rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
+              className="scroll-mt-28 rounded-[24px] border border-white/[0.08] bg-[#161618] p-5"
             >
               <h2 className="mb-3 text-[17px] font-extrabold text-white">
                 {bannerForm.id ? 'Редактировать баннер' : 'Новый промо-баннер'}
@@ -1785,14 +1992,14 @@ export default function OwnerAdminPage() {
                   value={bannerForm.title}
                   onChange={(e) => setBannerForm((f) => ({ ...f, title: e.target.value }))}
                   placeholder="Заголовок"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                  className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                 />
                 <input
                   type="text"
                   value={bannerForm.subtitle}
                   onChange={(e) => setBannerForm((f) => ({ ...f, subtitle: e.target.value }))}
                   placeholder="Подзаголовок"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                  className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                 />
                 <input
                   type="number"
@@ -1803,14 +2010,14 @@ export default function OwnerAdminPage() {
                     setBannerForm((f) => ({ ...f, discount_percent: e.target.value }))
                   }
                   placeholder="Скидка, %"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                  className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                 />
                 <input
                   type="text"
                   value={bannerForm.promo_code}
                   onChange={(e) => setBannerForm((f) => ({ ...f, promo_code: e.target.value }))}
                   placeholder="Промокод"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                  className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white placeholder:text-white/45 focus:border-accent focus:outline-none sm:text-sm"
                 />
                 <div className="sm:col-span-2 lg:col-span-2">
                   <ImageUploadField
@@ -1827,7 +2034,7 @@ export default function OwnerAdminPage() {
                     setBannerForm((f) => ({ ...f, target_category: e.target.value }))
                   }
                   aria-label="Якорь на категорию"
-                  className="h-10 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-2"
+                  className="h-10 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-[13px] text-white focus:border-accent focus:outline-none sm:col-span-2 lg:col-span-2"
                 >
                   <option value="">Без перехода на категорию</option>
                   {categories.map((c) => (
@@ -1837,6 +2044,21 @@ export default function OwnerAdminPage() {
                   ))}
                 </select>
               </div>
+              {bannerForm.image_url && (
+                <div className="mt-3 overflow-hidden rounded-[16px] border border-white/10 bg-[#0E0E10] sm:max-w-[300px]">
+                  <div className="relative h-28 w-full">
+                    <img
+                      src={optimizeImageUrl(bannerForm.image_url, 600, 72)}
+                      alt={bannerForm.title || 'Превью баннера'}
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+                    <div className="absolute bottom-2.5 left-3 right-3 truncate text-[13px] font-bold text-white">
+                      {bannerForm.title || 'Превью баннера'}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <label className="flex cursor-pointer items-center gap-2 text-[13px] text-white/80">
                   <input
@@ -1872,7 +2094,7 @@ export default function OwnerAdminPage() {
                   )}
                   <button
                     type="submit"
-                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-white hover:bg-accent-hover"
+                    className="rounded-full bg-accent px-5 py-2 text-[13px] font-bold text-accent-fg hover:bg-accent-hover"
                   >
                     {bannerForm.id ? 'Сохранить баннер' : 'Добавить баннер'}
                   </button>
@@ -1897,13 +2119,13 @@ export default function OwnerAdminPage() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
                     <span
                       className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        b.is_active ? 'bg-emerald-500/80 text-white' : 'bg-black/70 text-white/60'
+                        b.is_active ? 'bg-emerald-500/80 text-white' : 'bg-black/70 text-white/65'
                       }`}
                     >
                       {b.is_active ? 'Активен' : 'Скрыт'}
                     </span>
                     {Number(b.discount_percent) > 0 && (
-                      <span className="absolute right-3 top-3 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      <span className="absolute right-3 top-3 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-accent-fg">
                         −{b.discount_percent}%
                       </span>
                     )}
@@ -1911,7 +2133,7 @@ export default function OwnerAdminPage() {
                   <div className="flex items-start justify-between gap-2 p-3.5">
                     <div>
                       <div className="text-[14px] font-bold text-white">{b.title}</div>
-                      <div className="mt-0.5 text-[12px] text-white/45">{b.subtitle}</div>
+                      <div className="mt-0.5 text-[12px] text-white/55">{b.subtitle}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         {b.promo_code && (
                           <span className="font-mono text-[11px] text-accent-soft">
@@ -1928,7 +2150,8 @@ export default function OwnerAdminPage() {
                     <div className="flex gap-1">
                       <button
                         type="button"
-                        onClick={() =>
+                        aria-label={`Редактировать баннер ${b.title}`}
+                        onClick={() => {
                           setBannerForm({
                             id: b.id,
                             title: b.title,
@@ -1938,16 +2161,18 @@ export default function OwnerAdminPage() {
                             promo_code: b.promo_code,
                             target_category: b.target_category ? String(b.target_category) : '',
                             is_active: b.is_active,
-                          })
-                        }
-                        className="rounded-lg bg-[#0E0E10] p-1.5 text-white/70 hover:text-white"
+                          });
+                          scrollToForm(bannerFormRef);
+                        }}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0E0E10] text-white/70 hover:text-white"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Удалить баннер ${b.title}`}
                         onClick={() => handleDeleteBanner(b)}
-                        className="rounded-lg bg-[#0E0E10] p-1.5 text-white/45 hover:text-rose-300"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0E0E10] text-white/55 hover:text-rose-300"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1970,23 +2195,23 @@ export default function OwnerAdminPage() {
                     <div className="space-y-3">
                       <h2 className="text-[17px] font-extrabold text-white">Настройки кофейни</h2>
                       <div>
-                        <label className="mb-1 block text-[12px] text-white/55">Название</label>
+                        <label className="mb-1 block text-[12px] text-white/60">Название</label>
                         <input
                           type="text"
                           value={cafeSettings.name}
                           onChange={(e) => setCafeSettings((s) => ({ ...s, name: e.target.value }))}
-                          className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                          className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[12px] text-white/55">Адрес</label>
+                        <label className="mb-1 block text-[12px] text-white/60">Адрес</label>
                         <input
                           type="text"
                           value={cafeSettings.address}
                           onChange={(e) =>
                             setCafeSettings((s) => ({ ...s, address: e.target.value }))
                           }
-                          className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                          className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                         />
                       </div>
 
@@ -1994,7 +2219,7 @@ export default function OwnerAdminPage() {
                       <div className="rounded-[18px] border border-white/[0.07] bg-[#0E0E10] p-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <div>
-                            <label className="block text-[12px] text-white/55">
+                            <label className="block text-[12px] text-white/60">
                               Количество столов в зале
                             </label>
                             <div className="mt-1 flex items-center gap-2">
@@ -2002,20 +2227,27 @@ export default function OwnerAdminPage() {
                                 type="number"
                                 min={1}
                                 max={100}
-                                value={cafeSettings.table_count ?? 10}
-                                onChange={(e) =>
-                                  setCafeSettings((s) => ({
-                                    ...s,
-                                    table_count: Math.max(
-                                      1,
-                                      Math.min(100, Number(e.target.value) || 1)
-                                    ),
-                                  }))
-                                }
-                                className="h-9 w-24 rounded-xl border border-white/12 bg-[#161618] px-3 text-center text-[14px] font-bold text-white focus:border-accent focus:outline-none"
+                                value={tableCountInput}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setTableCountInput(raw);
+                                  const num = Number(raw);
+                                  if (raw.trim() !== '' && Number.isFinite(num)) {
+                                    setCafeSettings((s) => ({
+                                      ...s,
+                                      table_count: Math.max(1, Math.min(100, Math.round(num))),
+                                    }));
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const safe = parsedTableCount ?? 10;
+                                  setTableCountInput(String(safe));
+                                  setCafeSettings((s) => ({ ...s, table_count: safe }));
+                                }}
+                                className="h-10 w-24 rounded-xl border border-white/[0.12] bg-[#161618] px-3 text-center text-base font-bold tabular-nums text-white focus:border-accent focus:outline-none sm:text-sm"
                               />
-                              <span className="text-[11.5px] text-white/40">
-                                столов (1–{cafeSettings.table_count ?? 10})
+                              <span className="text-[11.5px] tabular-nums text-white/50">
+                                столов (1–{parsedTableCount ?? 10})
                               </span>
                             </div>
                           </div>
@@ -2062,8 +2294,8 @@ export default function OwnerAdminPage() {
                                 onClick={() => handleToggleWorkDay(day)}
                                 className={`flex h-9 items-center justify-center rounded-xl text-[12px] font-bold transition active:scale-95 ${
                                   active
-                                    ? 'bg-accent text-white shadow-[0_4px_12px_var(--accent-glow)]'
-                                    : 'border border-white/10 bg-[#0E0E10] text-white/45 hover:text-white'
+                                    ? 'bg-accent text-accent-fg shadow-[0_4px_12px_var(--accent-glow)]'
+                                    : 'border border-white/10 bg-[#0E0E10] text-white/55 hover:text-white'
                                 }`}
                               >
                                 {day}
@@ -2161,22 +2393,29 @@ export default function OwnerAdminPage() {
 
                       <div>
                         <div className="mb-1 flex items-center justify-between">
-                          <label className="text-[12px] text-white/55">Акцентный цвет</label>
-                          <span className="text-[10.5px] text-white/35">
+                          <label className="text-[12px] text-white/60">Акцентный цвет</label>
+                          <span className="text-[10.5px] text-white/50">
                             меняет кнопки и акценты
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            value={cafeSettings.accent_color || '#2962FF'}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCafeSettings((s) => ({ ...s, accent_color: val }));
-                              applyAccentTheme(val);
-                            }}
-                            className="h-10 w-12 cursor-pointer rounded-lg border border-white/15 bg-transparent"
-                          />
+                          <label className="relative flex h-10 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-[#0E0E10] p-1">
+                            <span
+                              className="h-full w-full rounded-lg"
+                              style={{ backgroundColor: cafeSettings.accent_color || '#2962FF' }}
+                            />
+                            <input
+                              type="color"
+                              aria-label="Выбрать акцентный цвет"
+                              value={cafeSettings.accent_color || '#2962FF'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setCafeSettings((s) => ({ ...s, accent_color: val }));
+                                applyAccentTheme(val);
+                              }}
+                              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            />
+                          </label>
                           <input
                             type="text"
                             value={cafeSettings.accent_color}
@@ -2185,7 +2424,7 @@ export default function OwnerAdminPage() {
                               setCafeSettings((s) => ({ ...s, accent_color: val }));
                               applyAccentTheme(val);
                             }}
-                            className="h-10 flex-1 rounded-xl border border-white/12 bg-[#0E0E10] px-3 text-[13.5px] text-white focus:border-accent focus:outline-none"
+                            className="h-10 flex-1 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 font-mono text-base text-white focus:border-accent focus:outline-none sm:text-sm"
                           />
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -2244,7 +2483,7 @@ export default function OwnerAdminPage() {
                           <h2 className="text-[16px] font-extrabold text-white">
                             Ссылки, соцсети и отзывы
                           </h2>
-                          <p className="text-[11.5px] text-white/40">
+                          <p className="text-[11.5px] text-white/55">
                             Пустые поля посетителям не показываются
                           </p>
                         </div>
@@ -2294,7 +2533,7 @@ export default function OwnerAdminPage() {
                                 setCafeSettings((s) => ({ ...s, [field.key]: e.target.value }))
                               }
                               placeholder={field.placeholder}
-                              className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/25 focus:border-accent focus:outline-none"
+                              className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/45 focus:border-accent focus:outline-none"
                             />
                           </div>
                         ))}
@@ -2313,7 +2552,7 @@ export default function OwnerAdminPage() {
                               setCafeSettings((s) => ({ ...s, review_url: e.target.value }))
                             }
                             placeholder="https://yandex.ru/maps/org/.../reviews"
-                            className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/25 focus:border-accent focus:outline-none"
+                            className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/45 focus:border-accent focus:outline-none"
                           />
                         </div>
                         <div>
@@ -2327,7 +2566,7 @@ export default function OwnerAdminPage() {
                               setCafeSettings((s) => ({ ...s, review_text: e.target.value }))
                             }
                             placeholder="Понравился кофе? Оставь пару строк — нам очень важно ✨"
-                            className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/25 focus:border-accent focus:outline-none"
+                            className="h-9 w-full rounded-xl border border-white/10 bg-[#0E0E10] px-3 text-[12.5px] text-white placeholder:text-white/45 focus:border-accent focus:outline-none"
                           />
                         </div>
                       </div>
@@ -2344,7 +2583,7 @@ export default function OwnerAdminPage() {
                             <h2 className="text-[16px] font-extrabold text-white">
                               Telegram-бот заказов
                             </h2>
-                            <p className="text-[11.5px] text-white/40">
+                            <p className="text-[11.5px] text-white/55">
                               Дублирует каждый новый заказ в твой чат или канал
                             </p>
                           </div>
@@ -2377,26 +2616,51 @@ export default function OwnerAdminPage() {
 
                       <div className="space-y-3">
                         <div>
-                          <label className="mb-1 block text-[11.5px] text-white/55">
-                            Токен / ID бота (от @BotFather)
-                          </label>
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <label className="block text-[11.5px] text-white/60">
+                              Токен / ID бота (от @BotFather)
+                            </label>
+                            {cafeSettings.has_telegram_bot_token && !clearTgToken && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setClearTgToken(true);
+                                  setTgTokenInput('');
+                                }}
+                                className="text-[11px] font-semibold text-rose-300 hover:underline"
+                              >
+                                Очистить токен
+                              </button>
+                            )}
+                            {clearTgToken && (
+                              <button
+                                type="button"
+                                onClick={() => setClearTgToken(false)}
+                                className="text-[11px] font-semibold text-accent-soft hover:underline"
+                              >
+                                Не удалять
+                              </button>
+                            )}
+                          </div>
                           <div className="relative">
                             <input
                               type={showBotToken ? 'text' : 'password'}
-                              value={cafeSettings.telegram_bot_token || ''}
-                              onChange={(e) =>
-                                setCafeSettings((s) => ({
-                                  ...s,
-                                  telegram_bot_token: e.target.value,
-                                }))
+                              value={tgTokenInput}
+                              disabled={clearTgToken}
+                              onChange={(e) => setTgTokenInput(e.target.value)}
+                              placeholder={
+                                clearTgToken
+                                  ? 'Токен будет удалён при сохранении'
+                                  : cafeSettings.has_telegram_bot_token
+                                  ? `Сохранён: ${cafeSettings.telegram_bot_token_masked || '••••'}`
+                                  : '1234567890:AAH...'
                               }
-                              placeholder="1234567890:AAH..."
-                              className="h-10 w-full rounded-xl border border-white/12 bg-[#0E0E10] pl-3 pr-10 font-mono text-[12.5px] text-white placeholder:text-white/25 focus:border-accent focus:outline-none"
+                              className="h-10 w-full rounded-xl border border-white/[0.12] bg-[#0E0E10] pl-3 pr-10 font-mono text-[12.5px] text-white placeholder:text-white/45 focus:border-accent focus:outline-none disabled:opacity-60"
                             />
                             <button
                               type="button"
                               onClick={() => setShowBotToken((v) => !v)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+                              className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-white/50 hover:text-white"
                               aria-label="Показать или скрыть токен"
                             >
                               {showBotToken ? (
@@ -2409,7 +2673,7 @@ export default function OwnerAdminPage() {
                         </div>
 
                         <div>
-                          <label className="mb-1 block text-[11.5px] text-white/55">
+                          <label className="mb-1 block text-[11.5px] text-white/60">
                             ID канала / чата
                           </label>
                           <div className="flex gap-2">
@@ -2423,7 +2687,7 @@ export default function OwnerAdminPage() {
                                 }))
                               }
                               placeholder="-1001234567890 или @my_channel"
-                              className="h-10 min-w-0 flex-1 rounded-xl border border-white/12 bg-[#0E0E10] px-3 font-mono text-[12.5px] text-white placeholder:text-white/25 focus:border-accent focus:outline-none"
+                              className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-[#0E0E10] px-3 font-mono text-[12.5px] text-white placeholder:text-white/45 focus:border-accent focus:outline-none"
                             />
                             <button
                               type="button"
@@ -2435,9 +2699,9 @@ export default function OwnerAdminPage() {
                               {testingTelegram ? '...' : 'Тест'}
                             </button>
                           </div>
-                          <p className="mt-1.5 text-[11px] leading-snug text-white/35">
+                          <p className="mt-1.5 text-[11px] leading-snug text-white/50">
                             Добавь бота администратором в канал или чат с правом отправки сообщений.
-                            Токен хранится только на сервере и не отдаётся гостям.
+                            Оставь поле токена пустым, чтобы не менять уже сохранённый.
                           </p>
                         </div>
                       </div>
@@ -2457,26 +2721,60 @@ export default function OwnerAdminPage() {
                   </div>
                 </div>
 
-                {/* Одна общая кнопка сохранения для всех настроек выше */}
-                <button
-                  type="submit"
-                  className="w-full rounded-full bg-accent py-3 text-[14.5px] font-bold text-white shadow-[0_8px_24px_var(--accent-glow)] transition hover:bg-accent-hover active:scale-[0.99]"
+                {/* Sticky-панель сохранения с индикатором несохранённых правок */}
+                <div
+                  className={`sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] border p-3 backdrop-blur-xl ${
+                    isSettingsDirty
+                      ? 'border-amber-400/45 bg-[#161618]/95 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                      : 'border-white/[0.08] bg-[#161618]/90'
+                  }`}
                 >
-                  Сохранить настройки
-                </button>
+                  <span
+                    className={`pl-1.5 text-[12.5px] font-medium ${
+                      isSettingsDirty ? 'text-amber-200' : 'text-white/55'
+                    }`}
+                  >
+                    {isSettingsDirty ? 'Есть несохранённые изменения' : 'Все настройки сохранены'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {isSettingsDirty && (
+                      <button
+                        type="button"
+                        onClick={handleResetSettings}
+                        className="rounded-full border border-white/15 bg-[#0E0E10] px-4 py-2.5 text-[13px] font-semibold text-white/80 hover:text-white"
+                      >
+                        Сбросить
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="rounded-full bg-accent px-6 py-2.5 text-[13.5px] font-bold text-accent-fg shadow-[0_8px_24px_var(--accent-glow)] transition hover:bg-accent-hover active:scale-[0.99]"
+                    >
+                      Сохранить настройки
+                    </button>
+                  </div>
+                </div>
               </form>
             )}
           </div>
         )}
 
-        {/* 7. EXCEL ИМПОРТ / ЭКСПОРТ */}
-        {activeTab === 'excel' && <ExcelPanel onImported={loadAll} />}
+        {/* 7. EXCEL ИМПОРТ / ЭКСПОРТ (держим смонтированным через hidden, чтобы не терять отчёт) */}
+        <div className={activeTab === 'excel' ? '' : 'hidden'}>
+          <ExcelPanel onImported={loadAll} />
+        </div>
       </main>
 
-      {/* Тост */}
+      {/* Тост (на мобилке сверху, чтобы не перекрывать кнопку сохранения внизу) */}
       {toast && (
-        <div className="pointer-events-none fixed bottom-6 right-6 z-50 rounded-full border border-emerald-400/35 bg-[#161618]/95 px-5 py-2.5 text-[13.5px] font-semibold text-emerald-200 shadow-2xl backdrop-blur-xl">
-          {toast}
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed left-4 right-4 top-20 z-50 text-center sm:bottom-6 sm:left-auto sm:right-6 sm:top-auto sm:text-left"
+        >
+          <span className="inline-block rounded-full border border-emerald-400/35 bg-[#161618]/95 px-5 py-2.5 text-[13.5px] font-semibold text-emerald-200 shadow-2xl backdrop-blur-xl">
+            {toast}
+          </span>
         </div>
       )}
 
@@ -2493,8 +2791,9 @@ export default function OwnerAdminPage() {
       {/* Генератор QR-кодов столов */}
       <TableQrModal
         open={qrModalOpen}
-        tableCount={cafeSettings?.table_count ?? 10}
+        tableCount={parsedTableCount ?? 10}
         cafeName={cafeSettings?.name || 'NOIR ROAST'}
+        isDirtyTableCount={isDirtyTableCount}
         onClose={() => setQrModalOpen(false)}
       />
     </div>

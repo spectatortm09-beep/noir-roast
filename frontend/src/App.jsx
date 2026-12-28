@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { api } from './api/client';
 import { applyAccentTheme } from './utils/theme';
 import GuestMenuPage from './pages/GuestMenuPage';
@@ -30,14 +31,16 @@ export default function App() {
   }, []);
 
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
-        <Route path="/" element={<GuestMenuPage />} />
-        <Route path="/order/:orderNumber" element={<OrderTrackerPage />} />
-        <Route path="/staff" element={<StaffPage />} />
-        <Route path="/admin" element={<OwnerAdminPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+    <MotionConfig reducedMotion="user">
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/" element={<GuestMenuPage />} />
+          <Route path="/order/:orderNumber" element={<OrderTrackerPage />} />
+          <Route path="/staff" element={<StaffPage />} />
+          <Route path="/admin" element={<OwnerAdminPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </MotionConfig>
   );
 }

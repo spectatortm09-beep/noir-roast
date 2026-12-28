@@ -1,5 +1,9 @@
-const SITE_URL =
-  typeof window !== 'undefined' ? window.location.origin : 'https://noir-roast.makreev.ru';
+const SITE_URL = (
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SITE_URL) ||
+  'https://noir-roast.makreev.ru'
+).replace(/\/+$/, '');
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const DAY_TO_SCHEMA = {
   Пн: 'Monday',
@@ -10,6 +14,13 @@ const DAY_TO_SCHEMA = {
   Сб: 'Saturday',
   Вс: 'Sunday',
 };
+
+function normalizePath(path) {
+  const raw = String(path || '/').split('?')[0].split('#')[0].trim();
+  if (!raw || raw === '/') return '/';
+  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
+  return withSlash.replace(/\/{2,}/g, '/');
+}
 
 function upsertMeta(attr, key, content) {
   if (typeof document === 'undefined') return;
@@ -33,6 +44,12 @@ function upsertCanonical(href) {
   link.setAttribute('href', href);
 }
 
+function removeCanonical() {
+  if (typeof document === 'undefined') return;
+  const link = document.head.querySelector('link[rel="canonical"]');
+  if (link) link.remove();
+}
+
 export function applyPageSeo({
   title,
   description,
@@ -40,16 +57,31 @@ export function applyPageSeo({
   canonicalPath = '/',
 } = {}) {
   if (typeof document === 'undefined') return;
-  if (title) document.title = title;
+
+  const isNoIndex = String(robots).toLowerCase().includes('noindex');
+  const safePath = normalizePath(canonicalPath);
+  const pageUrl = `${SITE_URL}${safePath}`;
+
+  if (title) {
+    document.title = title;
+    upsertMeta('property', 'og:title', title);
+    upsertMeta('name', 'twitter:title', title);
+  }
+
   if (description) {
     upsertMeta('name', 'description', description);
-    upsertMeta('property', 'og:title', title || document.title);
     upsertMeta('property', 'og:description', description);
-    upsertMeta('name', 'twitter:title', title || document.title);
     upsertMeta('name', 'twitter:description', description);
   }
+
+  upsertMeta('property', 'og:url', pageUrl);
   upsertMeta('name', 'robots', robots);
-  upsertCanonical(`${SITE_URL}${canonicalPath}`);
+
+  if (isNoIndex) {
+    removeCanonical();
+  } else {
+    upsertCanonical(pageUrl);
+  }
 }
 
 export function updateCafeJsonLd(settings) {
@@ -65,9 +97,18 @@ export function updateCafeJsonLd(settings) {
 
   const name = settings.name || 'NOIR ROAST';
   const streetAddress = settings.address || 'ул. Центральная, 14';
-  const opens = settings.open_time || '08:00';
-  const closes = settings.close_time || '22:00';
-  const days = Array.isArray(settings.work_days) ? settings.work_days : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const city = String(settings.city || '').trim();
+  const phone = String(settings.phone || settings.telephone || '').trim();
+  const fullAddress =
+    city && !streetAddress.toLowerCase().includes(city.toLowerCase())
+      ? `${city}, ${streetAddress}`
+      : streetAddress;
+
+  const opens = String(settings.open_time || '08:00').trim();
+  const closes = String(settings.close_time || '22:00').trim();
+  const days = Array.isArray(settings.work_days)
+    ? settings.work_days
+    : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   const schemaDays = days.map((d) => DAY_TO_SCHEMA[d]).filter(Boolean);
 
   const sameAs = [
@@ -79,25 +120,34 @@ export function updateCafeJsonLd(settings) {
     settings.website_url,
   ].filter(Boolean);
 
+  const addressObj = {
+    '@type': 'PostalAddress',
+    streetAddress,
+    addressCountry: 'RU',
+  };
+  if (city) {
+    addressObj.addressLocality = city;
+  }
+
   const payload = {
     '@context': 'https://schema.org',
     '@type': 'CafeOrCoffeeShop',
     name,
-    description: `${name} — спешелти кофейня (${streetAddress}). Онлайн-заказ кофе с собой и к столу, авторские напитки, десерты и комбо.`,
+    description: `${name} (${fullAddress}) — спешелти кофейня: авторский кофе, матча, выпечка и комбо. Онлайн-заказ к столу или с собой без очереди.`,
     url: `${SITE_URL}/`,
     image: `${SITE_URL}/og-image.jpg`,
     priceRange: '₽₽',
     servesCuisine: ['Coffee', 'Specialty Coffee', 'Bakery', 'Desserts'],
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress,
-      addressCountry: 'RU',
-    },
+    address: addressObj,
     hasMenu: `${SITE_URL}/`,
-    acceptsReservations: 'False',
+    acceptsReservations: false,
   };
 
-  if (schemaDays.length > 0) {
+  if (phone) {
+    payload.telephone = phone;
+  }
+
+  if (schemaDays.length > 0 && TIME_RE.test(opens) && TIME_RE.test(closes) && opens < closes) {
     payload.openingHoursSpecification = [
       {
         '@type': 'OpeningHoursSpecification',
@@ -112,5 +162,5 @@ export function updateCafeJsonLd(settings) {
     payload.sameAs = sameAs;
   }
 
-  script.textContent = JSON.stringify(payload);
+  script.textContent = JSON.stringify(payload).replace(/</g, '\\u003c');
 }
